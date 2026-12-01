@@ -27,23 +27,21 @@ export function basenameOf(path) {
 /**
  * Every ancestor of a path, as breadcrumb steps from "/" to the path itself.
  *
- * `homePath` is a display label, not a path: the login home is shown as "~"
- * while every step keeps its absolute `path`. The pane joins, climbs and pins
- * absolute paths only — SFTP has no shell expansion — so the tilde must never
- * reach one of those calls. An empty `path` (nothing listed yet) has no
- * breadcrumb at all: claiming "/" would be a directory the operator never
- * asked for.
+ * Every step keeps its absolute `path` and shows that segment as its label, so
+ * what the operator reads is what the pane acts on: it joins, climbs and pins
+ * absolute paths only, and SFTP has no shell expansion to resolve anything
+ * else. The login home is therefore an ordinary step (/home/ops reads as "/",
+ * "home", "ops") rather than the shell's "~", which no call here could use.
+ * An empty `path` (nothing listed yet) has no breadcrumb at all: claiming "/"
+ * would be a directory the operator never asked for.
  */
-export function crumbsOf(path, homePath = null) {
+export function crumbsOf(path) {
   if (path === "") return [];
   const steps = [{ label: "/", path: "/" }];
   let current = "";
   for (const part of String(path).split("/").filter(Boolean)) {
     current += `/${part}`;
     steps.push({ label: part, path: current });
-  }
-  if (homePath !== null) {
-    for (const step of steps) if (step.path === homePath) step.label = "~";
   }
   return steps;
 }

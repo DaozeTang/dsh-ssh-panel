@@ -37,6 +37,11 @@ function parseMetaLines(lines) {
     kernel: meta.kernel ?? null,
     arch: meta.arch ?? null,
     hostname: meta.host ?? null,
+    // The remote account, not the local one: two SSH users on one host are
+    // otherwise indistinguishable in the panel. null when the probe could not
+    // answer, which an older host build always does.
+    user: meta.user ?? null,
+    home: meta.home ?? null,
     os: meta.os ?? null,
     cpuModel: meta.model ?? null,
     cores: Number.isFinite(cores) && cores > 0 ? cores : null

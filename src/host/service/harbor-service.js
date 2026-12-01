@@ -10,6 +10,7 @@ import { KnownHosts } from "../ssh/hostkey.js";
 import { RemoteWorkspaceStore, remoteWorkspaceDomainSpec } from "../resources/remote-workspace.js";
 import { TransferTasks } from "../files/transfer-tasks.js";
 import { setLanguage } from "../../i18n/core.js";
+import { identitySummary } from "../exec/identity.js";
 import { normalizeOwner, resolveTerminalOwner } from "../terminal/owner.js";
 import { registerSshSessionTools } from "../tools/ssh-session.js";
 import { registerSftpTools } from "../tools/sftp.js";
@@ -314,8 +315,13 @@ export class HarborServiceBase extends TypertRemoteService {
     } else {
       lines.push("Open SSH connections: " + live.map((connection) => {
         const name = connection.name ?? connection.host;
-        return `${connection.id === active ? "* " : ""}${name} (${connection.username}@${connection.host}:${connection.port}, id: ${connection.id})`;
+        // The account the server actually granted belongs in the model's model
+        // of "where am I": without it the first move of every conversation is a
+        // whoami/id/echo $HOME sweep.
+        const session = identitySummary(connection.identity);
+        return `${connection.id === active ? "* " : ""}${name} (${connection.username}@${connection.host}:${connection.port}, id: ${connection.id})${session === "" ? "" : ` - session: ${session}`}`;
       }).join("; ") + ".");
+      lines.push("Remote identity is probed once per connection and shown with it; call ssh_info instead of running whoami, id, echo $HOME, uname -a or cat /etc/os-release one by one. ssh_exec runs a NON-login shell, so profile-set PATH entries (pyenv, conda, modules, ~/.local/bin) are absent there - pass login: true when a command needs them. A shell prompt may abbreviate the home directory as \"~\"; that is not a path, use the home ssh_info reports.");
     }
     return lines.join("\n");
   }

@@ -243,8 +243,25 @@ export const withSessions = (Base) => class extends Base {
     return { ok: true, value: { closed: true } };
   }
 
-  fallbackPrompt(connection) {
-    return `${connection.username}@${connection.host}:~${connection.username === "root" ? "#" : "$"} `;
+  /**
+   * The prompt line to reprint after an exec, when the shell's own last prompt
+   * is not known yet.
+   *
+   * It used to hard-code `~`, which told every reader — the operator and the
+   * model both — that the home is "~" and nothing more. The real directory is
+   * known here (the exec just resolved it), so print that; when it is unknown,
+   * print no path at all rather than inventing one.
+   *
+   * @param {object} connection - the connection the prompt belongs to.
+   * @param {string|null} [cwd] - where the command actually ran.
+   * @returns {string} a prompt-shaped line, never a fabricated path.
+   */
+  fallbackPrompt(connection, cwd = null) {
+    const mark = connection.username === "root" ? "#" : "$";
+    const where = cwd ?? connection.identity?.startDir ?? null;
+    return where === null
+      ? `${connection.username}@${connection.host} ${mark} `
+      : `${connection.username}@${connection.host}:${where} ${mark} `;
   }
 
   rememberExit(id, exit) {

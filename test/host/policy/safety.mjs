@@ -430,7 +430,9 @@ assert.deepEqual(commandInvocation, { connectionId: "active", command: "free -h"
 assert.equal(execution.ok, true);
 assert.equal(execution.value.host, "192.0.2.10");
 assert.equal(execution.value.cwd, "/root", "the interactive cwd travels with the result");
-assert.deepEqual(Object.keys(execution.value).sort(), ["commandId", "connectionId", "cwd", "durationMs", "exitCode", "finishedAt", "host", "redacted", "startedAt", "stderr", "stdout", "timedOut", "truncated"]);
+assert.deepEqual(Object.keys(execution.value).sort(), ["commandId", "connectionId", "cwd", "cwdSource", "durationMs", "exitCode", "finishedAt", "host", "loginShellApplied", "redacted", "startedAt", "stderr", "stdout", "timedOut", "truncated"]);
+assert.equal(execution.value.cwdSource, "terminal", "a produced cwd is always attributed");
+assert.equal(execution.value.loginShellApplied, false, "plain exec is never reported as a login shell");
 
 // A trash run reports what happened to each target. The script always exits 0,
 // so this is the only signal that separates "moved" from "nothing was there".
@@ -486,7 +488,11 @@ for (const [name, [args, value]] of Object.entries(renderFixtures)) {
   assert.equal(normalCard[0].text, "[cwd: /root/KVideo]\nok\n");
   // Unknown cwd spells out the home fallback instead of printing "null".
   const fallbackCard = sshExecTool.output.render({}, { connectionId: "live", host: "192.0.2.10", exitCode: 0, stdout: "ok\n", stderr: "", cwd: null, commandId: "cmd-1", startedAt: "x", finishedAt: "x", durationMs: 1, truncated: false, timedOut: false, redacted: false });
-  assert.match(fallbackCard[0].text, /^\[cwd: login directory — no interactive shell directory detected\]\nok\n$/);
+  assert.match(fallbackCard[0].text, /^\[cwd: unknown — no interactive shell directory, and no login home reported\]\nok\n$/);
+  // A resolved login home is reported as an exact path, not as "login directory";
+  // the attribution tells the model the terminal directory was not detected.
+  const homeCard = sshExecTool.output.render({}, { connectionId: "live", host: "192.0.2.10", exitCode: 0, stdout: "ok\n", stderr: "", cwd: "/home/ops", cwdSource: "login-home", commandId: "cmd-1", startedAt: "x", finishedAt: "x", durationMs: 1, truncated: false, timedOut: false, redacted: false });
+  assert.match(homeCard[0].text, /^\[cwd: \/home\/ops — login home; the panel terminal's directory was not detected\]\nok\n$/);
 }
 
 // sftp_delete denies without an operator voucher; with the gate's voucher it

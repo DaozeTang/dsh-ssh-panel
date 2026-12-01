@@ -2,6 +2,22 @@
 
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。0.2.0 为首个公开版本，0.1.0 是其内部基线。
 
+## 0.7.0 — 2026-12-02
+
+**连接自带远端身份：模型连上服务器就知道「我是谁、我的 home 在哪、这是什么机器」，不必先把整台机器扫一遍。**
+
+- **身份由服务器回答，而且只问一次**：`echo $SHELL` 那一次探测升级成固定的身份脚本（`sh -c` 包裹、整段不含单引号，fish/csh 也能跑），一次返回登录用户、uid/gid/groups、`$HOME`、登录 shell、发行版/内核/架构、exec 通道实际起始目录，以及是否在容器里。结果缓存在连接记录上，并发调用只发一个通道；失败按几何退避重试（上限 1h），transport 重连时失效重探。脚本只读、不写远端、不跑 sudo、不依赖 `/proc`（没有 `/etc/os-release` 时用 `macOS <ver>` 或 `uname -s`）。
+- **三处出口**：`ssh_connect` / `ssh_connect_profile` 新增 `remote`，渲染成 `Remote session: ops (uid 1000, gid 1000) · home /home/ops · /bin/bash · Debian GNU/Linux 12 (bookworm) · Linux 6.1.0-18-amd64 x86_64`；`ssh_list` 每行带上 `— ops, home /home/ops, Debian …`；系统提示的连接清单同样带上 `- session: …`，并明确告诉模型不要再用 `whoami` / `id` / `echo $HOME` / `uname` 逐条问。
+- **`ssh_info`（新工具，共 23 个）**：随时复读或刷新身份，包括 exec 通道与登录 shell 的两条 PATH（并标出差异——「为什么 `which python` 在面板里能用、在 `ssh_exec` 里不行」有了直接答案）、命令实际起始目录、容器，以及可选的「能否无密码 sudo」；`refresh: true` 用于操作者在面板里 `sudo -i` 或换了挂载之后。sudo 能力默认不探测——它会写 auth 日志、在慢 NSS 上卡住。
+- **身份错位会被喊出来**：服务器给的身份与我们请求的用户名不一致时（ForceCommand、跳板机、登录脚本里 `su`），连接结果多一行「every ssh_exec command runs as X」；面板终端里的 shell 若在 census 中被记录为 uid 0，`ssh_list` 会注明「its shell runs as root; ssh_exec does not」。
+- **`ssh_exec` 不再只说「登录目录」**：cwd 解析失败时报告 exec 通道真实的起始目录（这是一条精确答案，不是猜），并新增 `cwdSource`（`terminal` / `login-home` / `unknown`）。
+- **修掉 `pwd` 打印 `/proc/<pid>/cwd`**：解析器 cd 进 `/proc/<pid>/cwd` 之后 `$PWD` 没被修正，于是用户命令里一个普通的 `pwd` 会打印这个合成路径；现在 cd 之后再 `cd "$(pwd -P)"`。
+- **`ssh_exec({ login: true })`**：按登录 shell 语义（`"$SHELL" -lc`）执行，面板终端里由 profile 提供的 PATH（pyenv、conda、modules、`~/.local/bin`）才会出现；默认仍是非登录 shell（更快、不被 banner 污染），非 POSIX 家族会忽略并如实返回 `loginShellApplied: false`。
+- **不再把 home 抽象成 `~`**：文件面板路径栏显示 `/ → home → ops` 这样的绝对路径；exec 之后回填的合成提示符用真实目录，目录未知时干脆不打印路径，绝不伪造一个 `~`。（远端 shell 自己的 PS1 不动——那是服务器的配置，Harbor 不改写它。）
+- **SFTP 认 `~` 与相对路径**：`sftp_list` 省略 `path` 直接列登录主目录，`~` / `~/sub` 由主机用它早已在用的 `realpath(".")` 答案展开；已绑定远端工作区时 `~` 被明确拒绝，而不是「先展开再越界」的含糊错误。
+- **状态与监控也回答「谁」**：`ssh_status` 头行变成 `ops@web-prod-03 · Debian …`（取缓存身份，零额外通道）；监控探针的 META 段新增 `user` / `home`，状态页显示 `ops@web-prod-03 · /home/ops`；终端 census 多记录一列 shell 的 uid。
+- **终端自报目录**：解析 OSC 7 / OSC 3008，`ssh_info` 会带上 `panel terminal is in: …`。仅用于展示：exec 的落点仍由 `/proc` 解析器决定，绝不用 shell 自己写的 marker 去定位命令。
+- **测试**：新增 `test/host/exec/identity.mjs`（脚本不变量、解析方言、降级）、`test/host/service/identity-probe.mjs`（单飞、缓存、退避、重连失效、cwd 回落、login 包装）、`test/host/tools/ssh-identity.mjs`（三个工具的渲染与 login 透传）；`exec-cwd` 增加「plain `pwd` 不再是 /proc 路径」回归；`sftp-files-ui` 把三处 `~` 断言改为绝对路径；census / monitor / terminal-text 各自补齐新字段。
 ## 0.6.2 — 2026-12-01
 
 **文件面板默认打开登录主目录，路径栏里显示为 `~`，不再从 `/` 起步。**

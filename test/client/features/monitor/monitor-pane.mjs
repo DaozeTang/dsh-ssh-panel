@@ -64,6 +64,20 @@ const harborservice = await readFile(new URL("../../../../src/host/service/harbo
   assert.doesNotMatch(pane, /0%/, "the pane never hardcodes a zero reading");
 }
 
+// ── the status tab also answers WHO is on the machine ─────────────────────
+// The header already named the host; on a shared box the account is the other
+// half of "where am I". It rides in the identity block that already carries
+// os/kernel/arch, so the layout and its class names are unchanged — and a host
+// that cannot answer simply gets no line.
+{
+  assert.match(pane, /sample\?\.host\?\.user/, "the pane reads the remote login name");
+  assert.match(pane, /sample\?\.host\?\.home/, "and that account's home directory");
+  assert.match(pane, /remoteUser \+ "@" \+ hostName/, "\"user@host\", the same wording an ssh command line uses");
+  assert.match(pane, /remoteUser === null\s+\? ""\s+: \[/, "no login means no line, not a placeholder");
+  assert.match(pane, /hb-monitor__identity[\s\S]{0,600}title=\{remoteLogin\}/, "it lands in the block that already renders os/kernel/arch");
+  assert.match(pane, /<div className="hb-monitor__sub hb-truncate" title=\{remoteLogin\}>/, "and reuses the sub-line class, so the layout is untouched");
+}
+
 // ── copy, cadence and the host contract ────────────────────────────────────
 {
   assert.match(pane, /INTERVALS = \[2000, 5000, 10000\]/, "three cadences, 2s default");

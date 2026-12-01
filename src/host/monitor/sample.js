@@ -195,6 +195,10 @@ export function buildSample(raw, previous, options) {
   if (meta?.sysname !== null && meta?.sysname !== undefined) value.platformName = meta.sysname;
   const host = compact({
     hostname: meta?.hostname ?? undefined,
+    // Absent meta (a fast tick before any slow probe) drops these like the rest;
+    // an older probe that never printed them yields absent, not "".
+    user: meta?.user ?? undefined,
+    home: meta?.home ?? undefined,
     os: meta?.os ?? undefined,
     kernel: meta?.kernel ?? undefined,
     arch: meta?.arch ?? undefined,

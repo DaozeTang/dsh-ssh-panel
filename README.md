@@ -85,15 +85,17 @@ DeepSeek Harness 的 SSH 工作台：**在主对话里驱动服务器，同时�
 
 ## Agent 工具
 
-默认注册 22 个工具；文件、转发、状态与 SSH 工具省略 `connection_id` 时作用于当前活动连接，`ssh_batch` 与 `ssh_session_log_*` 则走各自的目标选择或全局日志参数。**设置 → Harbor → 功能开关**分两组：**对话中的 AI 工具**可分别关闭转发、日志与状态工具（保存后需重启 DSH 才会重新注册）；**右侧面板标签**控制「状态 / 转发 / 快捷命令 / 日志」四个标签，保存后立即生效。
+默认注册 23 个工具；文件、转发、状态与 SSH 工具省略 `connection_id` 时作用于当前活动连接，`ssh_batch` 与 `ssh_session_log_*` 则走各自的目标选择或全局日志参数。**设置 → Harbor → 功能开关**分两组：**对话中的 AI 工具**可分别关闭转发、日志与状态工具（保存后需重启 DSH 才会重新注册）；**右侧面板标签**控制「状态 / 转发 / 快捷命令 / 日志」四个标签，保存后立即生效。
 
 交互式终端不再由 Harbor 定义工具：`ssh_connect` / `ssh_connect_profile` 会**为当前对话自动打开一条面板 SSH 终端**并让右侧面板显示这台机器。这条 PTY 还不是宿主的持久化终端会话，Agent 需要交互时先调官方 `terminal_open`（`type` 为 `harbor-ssh`）拿到 registry session id，再用 `terminal_list` / `terminal_send` / `terminal_read` / `terminal_signal` / `terminal_close` 操作；命名、参数、等待原因与错误码都来自官方实现。完整规则见[产品指南](./docs/product-guide.md)的「Agent 的终端与接管」一节。
+
+模型连上服务器时（`ssh_connect` / `ssh_connect_profile`，或第一次用到需要它的工具时），Harbor 会用那条只读 exec 通道探测一次远端身份（登录用户、home、shell、发行版、内核），结果写在连接结果与系统提示的连接清单里，`ssh_info` 可随时复读或刷新：模型不必再用 `whoami` / `id` / `echo $HOME` / `uname` 把服务器先扫一遍。
 
 `ssh_exec`、SFTP、端口转发与 `ssh_status` 也都会把目标服务器绑定到当前对话并在面板中揭示；其中 `ssh_exec` 在没有终端时会先补开一条，再把命令与输出镜像进去。协议端（`list`）新增 `agentActive` / `agentLastActivityAt` / `agentActivityKind`，服务器条的圆点表示 transport，终端小图标与 Agent 脉冲分别表示“本对话有终端”和“Agent 最近在操作”。
 
 | 组 | 工具 |
 | --- | --- |
-| SSH（5） | `ssh_list` `ssh_connect` `ssh_connect_profile` `ssh_exec` `ssh_disconnect` |
+| SSH（6） | `ssh_list` `ssh_connect` `ssh_connect_profile` `ssh_info` `ssh_exec` `ssh_disconnect` |
 | 终端（宿主官方，不计入上面 22 个） | `terminal_open`（type `harbor-ssh`）`terminal_send` `terminal_read` `terminal_signal` `terminal_close` `terminal_list` |
 | 文件（9） | `sftp_list` `sftp_read` `sftp_write` `sftp_mkdir` `sftp_rename` `sftp_delete` `sftp_upload_file` `sftp_upload_dir` `sftp_download_dir` |
 | 转发（3） | `tunnel_start` `tunnel_stop` `tunnel_list` |

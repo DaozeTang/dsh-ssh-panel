@@ -4,7 +4,7 @@
 // (shell-integration markers from a real server, an OSC 7 cwd report, an
 // OSC 1337 command, colour codes and bracketed-paste toggles).
 import assert from "node:assert/strict";
-import { readableLine, toReadableText } from "../../src/shared/terminal-text.js";
+import { extractOscCwd, readableLine, toReadableText } from "../../src/shared/terminal-text.js";
 
 const ESC = "\u001b";
 
@@ -64,6 +64,20 @@ const ESC = "\u001b";
   assert.equal(readableLine(`  ${ESC}[32mok${ESC}[0m  `), "  ok", "leading spaces (prompt indentation) stay");
   assert.equal(readableLine(""), "");
   assert.equal(readableLine(null), "");
+}
+
+// ── the shell-announced directory (OSC 7 / OSC 3008) ──────────────────────
+{
+  assert.equal(extractOscCwd(`${ESC}]3008;start=abc;user=root;host=iZ2vc;cwd=/root\u0007`), "/root",
+    "fish/kitty 3008 carries the directory that the /proc resolver cannot reach on macOS");
+  assert.equal(extractOscCwd(`${ESC}]7;file://web-prod-03/srv/app%20one\u0007`), "/srv/app one",
+    "OSC 7 is a file URL and arrives percent-encoded");
+  assert.equal(extractOscCwd(`${ESC}]3008;cwd=/first\u0007${ESC}]3008;cwd=/second\u0007`), "/second",
+    "the newest marker wins over the older one in the same chunk");
+  assert.equal(extractOscCwd(`${ESC}]0;root@host: ~\u0007`), null, "a title sequence is not a directory");
+  assert.equal(extractOscCwd(`${ESC}]3008;cwd=relative/dir\u0007`), null, "only absolute paths count");
+  assert.equal(extractOscCwd("plain output"), null);
+  assert.equal(extractOscCwd(undefined), null);
 }
 
 console.log("terminal text: escape debris stripped, prompts and content preserved");

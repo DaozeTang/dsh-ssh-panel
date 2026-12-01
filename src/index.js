@@ -21,6 +21,7 @@ import { streamRouteDescriptor } from "./host/service/stream-routes.js";
 import { anonymousSessions, indexOwner, normalizeOwner, ownerKey, ownerSessionIds, pickOwnerSession, unindexOwner } from "./host/terminal/owner.js";
 import { buildCensusScript, isPtyPath, parseCensus, pickNewTty } from "./host/terminal/census.js";
 import { promptFromTerminalData } from "./host/service/text.js";
+import { extractOscCwd } from "./shared/terminal-text.js";
 import { markSourceRemote } from "./host/service/source-remote.js";
 import { createSsh2Client } from "./host/ssh/client.js";
 import { publishHarborService, retractHarborService } from "./host/runtime/service-hub.js";
@@ -521,6 +522,10 @@ export default class HarborService extends HarborServiceCore {
   /** Append transport data to the session's output journal. */
   appendSessionOutput(session, text, { observePrompt = true } = {}) {
     this.terminalOutput(session).append(text);
+    // A shell that announces its directory (OSC 7 / 3008) is the only source
+    // that works without /proc. Recorded, not trusted for exec placement.
+    const announced = extractOscCwd(text);
+    if (announced !== null) session.oscCwd = announced;
     // Recording must never influence the session: a broken log is swallowed.
     try {
       const store = this.sessionLogStore();

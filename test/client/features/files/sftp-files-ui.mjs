@@ -139,13 +139,18 @@ assert.equal(MAX_EDITABLE_BYTES, 10 * 1024 * 1024);
     [/favorites\.map\(\(path\) => \(/, "pinned paths render as chips", toolbar],
     [/api\.sftpHome\(connectionId\)/, "the pane asks the host for the login home", listHook],
     [/firstAttemptRef\.current && err\?\.code === "sftp-failed"/, "the SCP fallback is keyed on the first listing, not on the path being /", listHook],
-    [/crumbsOf\(cwd, homePath\)/, "the path bar shows the login home as ~", toolbar]
+    [/crumbsOf\(cwd\)/, "the path bar renders the absolute path segments it is given", toolbar]
   ];
   for (const [pattern, label, source] of checks) {
     assert.match(source, pattern, `file browser: ${label}`);
   }
   assert.doesNotMatch(files, /lastSave|restoreBackup|dsh-backup|恢复备份|恢复上一个版本/,
     "HarborFiles.jsx: online editing never creates or offers a backup/version of the remote file");
+  // Every Harbor-drawn surface shows a path the operator and the model can act
+  // on; "~" is a shell convention SFTP would never expand, so no label may be
+  // smuggled in beside the absolute path.
+  assert.doesNotMatch(toolbar, /homePath/, "file-toolbar.jsx: the path bar takes no home label");
+  assert.doesNotMatch(listHook, /homePath/, "useFileList.js: the listing keeps no home label to pass down");
 
   const panel = await readFile(new URL("../../../../src/client/shell/HarborPanel.jsx", import.meta.url), "utf8");
   assert.match(
@@ -294,13 +299,14 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
     });
     const crumbs = () => [...document.querySelectorAll(".hb-crumb")];
 
-    // 1) the server answers: open the home, and show it as ~
+    // 1) the server answers: open the home, and show its absolute segments
     {
       const paths = [];
       await mount({ ...listing(paths), sftpHome: async () => ({ path: "/home/ops" }) });
       assert.deepEqual(paths, ["/home/ops"], "the first listing is the login home, not /");
-      assert.deepEqual(crumbs().map((crumb) => crumb.textContent.trim()), ["/", "home", "~"], "the home directory is the ~ crumb");
-      assert.equal(crumbs().at(-1).getAttribute("title"), "/home/ops", "the crumb still carries the absolute path");
+      assert.deepEqual(crumbs().map((crumb) => crumb.textContent.trim()), ["/", "home", "ops"],
+        "the home is breadcrumbed as the absolute path it is, never as ~");
+      assert.equal(crumbs().at(-1).getAttribute("title"), "/home/ops", "the crumb carries the absolute path");
       await unmount();
     }
 
@@ -323,8 +329,8 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
       await unmount();
     }
 
-    // 4) an explicit project target wins, but the home is still resolved so the
-    //    path bar can mark it when the target lives inside it
+    // 4) an explicit project target wins; the home is still resolved once,
+    //    because it is what decides the start directory when there is no target
     {
       const paths = [];
       let homes = 0;
@@ -333,8 +339,9 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
         sftpHome: async () => { homes += 1; return { path: "/home/ops" }; }
       }, { initialPath: "/home/ops/app" });
       assert.deepEqual(paths, ["/home/ops/app"], "an explicit target is opened, not the home");
-      assert.equal(homes, 1, "the home is resolved anyway for the ~ crumb");
-      assert.deepEqual(crumbs().map((crumb) => crumb.textContent.trim()), ["/", "home", "~", "app"]);
+      assert.equal(homes, 1, "the home is resolved once to decide the start directory, not for a crumb label");
+      assert.deepEqual(crumbs().map((crumb) => crumb.textContent.trim()), ["/", "home", "ops", "app"],
+        "the target inside the home is breadcrumbed by segment, with no ~ step");
       await unmount();
     }
 

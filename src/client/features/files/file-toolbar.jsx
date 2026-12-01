@@ -13,7 +13,7 @@ import { t } from "../../../i18n/core.js";
 const { Fragment, useRef } = React;
 
 export function FileToolbar({
-  cwd, homePath, ready, busy, favorites, favoritesStorageKey, isFavorite,
+  cwd, ready, busy, favorites, favoritesStorageKey, isFavorite,
   onGoUp, onNavigate, onUnpin, onPinCurrent,
   canResumeDownloads, moreOpen, onMoreOpenChange, persistDownloads, onTogglePersistDownloads,
   uploading, onChooseFiles, onChooseFolder, onCreateDirectory, onRefresh,
@@ -27,7 +27,7 @@ export function FileToolbar({
       <div className="hb-files__bar">
         <IconButton icon="chevron-up-outline" size="sm" label={t("上级目录")} onClick={onGoUp} disabled={cwd === "" || cwd === "/"} />
         <div className="hb-crumbs" title={cwd} aria-label={t("当前远程路径")}>
-          {crumbsOf(cwd, homePath).map((crumb, index) => (
+          {crumbsOf(cwd).map((crumb, index) => (
             <Fragment key={crumb.path}>
               {index > 0 && <Icon name="chevron-right-outline" size={12} className="hb-files__sep" />}
               <button

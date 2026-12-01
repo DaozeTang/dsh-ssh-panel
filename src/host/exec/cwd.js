@@ -117,6 +117,10 @@ if [ "$__dsh_status" -eq 0 ]; then
     printf '%s\\n' '${EXEC_CWD_ERROR_PREFIX} interactive directory is unavailable; command was not executed' >&2
     exit 125
   fi
+  # The kernel cwd is right, but $PWD still names the proc path: bash trusts
+  # any $PWD that resolves to the same inode, so a plain pwd in the user's
+  # command printed that synthetic path instead of the directory it stands for.
+  cd -- "$(pwd -P)" 2>/dev/null || true
   __dsh_encoded=$(pwd -P | base64 | tr -d '\\r\\n')
 elif [ "$__dsh_status" -eq 2 ]; then
   printf '%s\\n' '${EXEC_CWD_ERROR_PREFIX} multiple interactive shells match this connection; continuing from the login directory' >&2

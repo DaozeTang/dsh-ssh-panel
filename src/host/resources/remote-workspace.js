@@ -98,6 +98,32 @@ export function isRemotePathInside(root, candidate) {
 }
 
 /**
+ * Expand a leading tilde against the server's own home directory.
+ *
+ * SFTP has no shell expansion, so "~" used to reach the protocol verbatim and
+ * come back as an opaque "Failure" — one of the reasons a model had to learn
+ * the absolute home before it could touch any file. The home passed here is the
+ * same realpath(".") answer the file pane opens at, never a guessed
+ * /home/<user>.
+ *
+ * A bound remote workspace deliberately does NOT expand: its paths are absolute
+ * and must stay inside the root, so a tilde there is a caller mistake worth a
+ * plain error instead of a containment failure.
+ *
+ * @param {string} value - the caller's spelling of the path.
+ * @param {string|null} home - absolute login home, or null when unknown.
+ * @returns {string} the path to hand to SFTP; unchanged when nothing applies.
+ */
+export function expandRemoteHome(value, home) {
+  if (typeof value !== "string") return "";
+  if (typeof home !== "string" || !home.startsWith("/")) return value;
+  const path = value.trim();
+  if (path === "~") return home;
+  if (path.startsWith("~/")) return home + path.slice(1);
+  return value;
+}
+
+/**
  * Resolve one model-supplied path against the current remote directory: a
  * relative value joins that directory, an absolute value is taken as-is, and
  * the result must stay inside the bound workspace root — the remote analogue of the local workspace-write

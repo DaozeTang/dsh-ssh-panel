@@ -268,6 +268,18 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
   const backoff = error?.code === "probe-backoff";
   const waiting = sample === null && error === null;
   const hostName = sample?.host?.hostname ?? connection?.name ?? connection?.host ?? DASH;
+  // WHO answers, next to WHERE: "tangdz@web-prod-03" plus that account's home.
+  // Two SSH accounts on one host are otherwise identical here, and the home
+  // path is what tells an operator where their files land. A host that cannot
+  // report the account (older probe, no passwd entry) simply has no line.
+  const remoteUser = typeof sample?.host?.user === "string" && sample.host.user !== "" ? sample.host.user : null;
+  const remoteHome = typeof sample?.host?.home === "string" && sample.host.home !== "" ? sample.host.home : null;
+  // The home alone would name no account, so it only rides along with the user.
+  const remoteLogin = remoteUser === null
+    ? ""
+    : [hostName === DASH ? remoteUser : remoteUser + "@" + hostName, remoteHome]
+      .filter((part) => part !== null)
+      .join(" · ");
   const identity = [sample?.host?.os, sample?.host?.kernel, sample?.host?.arch]
     .filter((part) => part !== undefined && part !== null && part !== "")
     .join(" · ");
@@ -287,6 +299,7 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
       <header className="hb-monitor__head">
         <div className="hb-monitor__identity">
           <div className="hb-monitor__host hb-truncate" title={hostName}>{hostName}</div>
+          {remoteLogin !== "" && <div className="hb-monitor__sub hb-truncate" title={remoteLogin}>{remoteLogin}</div>}
           {identity !== "" && <div className="hb-monitor__sub hb-truncate" title={identity}>{identity}</div>}
           {typeof sample?.host?.uptimeSeconds === "number" && (
             <div className="hb-monitor__sub">{t("在线")} {formatUptime(sample.host.uptimeSeconds)}</div>

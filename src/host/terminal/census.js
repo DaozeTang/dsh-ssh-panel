@@ -37,7 +37,10 @@ export function isPtyPath(value) {
 
 
 /**
- * One-line-per-shell census script.
+ * One line per shell: "<marker> <tty> <pid> <starttime> <uid>". The uid is the
+ * account that owns the shell (the first value of the /proc/<pid>/status
+ * "Uid:" line) and is "-" when that file cannot be read, because a numeric 0
+ * would claim the shell belongs to root.
  *
  * Kept to POSIX sh constructs only: sshd runs it through the login shell,
  * which may be dash, ash, ksh or zsh — the `read` heredoc split is the same
@@ -72,7 +75,19 @@ EOF
   # read hands the LAST variable whatever remains on the line; keep its first word.
   __dsh_start=${'$'}{__dsh_start%% *}
   case ${'$'}__dsh_start in ''|*[!0-9]*) __dsh_start=0 ;; esac
-  printf '%s %s %s %s\\n' '${CENSUS_MARKER}' "${'$'}__dsh_t" "${'$'}__dsh_n" "${'$'}__dsh_start"
+  # Who owns this shell. /proc/<pid>/status is not readable for another user's
+  # process, so failing to read it is a normal outcome, not an error. The same
+  # read-heredoc split as above keeps this zsh-safe, and read consumes only the
+  # first line, which is the single "Uid:" line.
+  __dsh_u1=''; __dsh_u2=''; __dsh_u3=''; __dsh_u4=''; __dsh_uid=''
+  read -r __dsh_u1 __dsh_u2 __dsh_u3 __dsh_u4 <<EOF
+$(grep "^Uid:" "${'$'}__dsh_p/status" 2>/dev/null)
+EOF
+  __dsh_uid=${'$'}__dsh_u2
+  # "-" and never 0 when the file or the field is unusable: a numeric 0 would
+  # claim the tty belongs to root.
+  case ${'$'}__dsh_uid in ''|*[!0-9]*) __dsh_uid='-' ;; esac
+  printf '%s %s %s %s %s\\n' '${CENSUS_MARKER}' "${'$'}__dsh_t" "${'$'}__dsh_n" "${'$'}__dsh_start" "${'$'}__dsh_uid"
 done
 `.trim();
 }
@@ -80,8 +95,12 @@ done
 /**
  * Parse census output into records. Anything that is not a well-formed census
  * line is ignored: a login shell's greeting must not break the probe.
+ *
+ * The uid column is optional on purpose: a connection whose probe is an older
+ * build, or a host that printed some lines before an upgrade, still yields
+ * rows — those simply carry uid null ("not known"), never 0.
  * @param {unknown} stdout - raw exec output.
- * @returns {{tty: string, pid: number, startTime: number}[]} census rows.
+ * @returns {{tty: string, pid: number, startTime: number, uid: number|null}[]} census rows.
  */
 export function parseCensus(stdout) {
   if (typeof stdout !== "string") return [];
@@ -91,11 +110,21 @@ export function parseCensus(stdout) {
     if (!line.startsWith(CENSUS_MARKER + " ")) continue;
     const parts = line.slice(CENSUS_MARKER.length + 1).split(/\s+/);
     if (parts.length < 3) continue;
-    const [tty, pid, startTime] = parts;
+    const [tty, pid, startTime, uid] = parts;
     if (!isPtyPath(tty) || !/^\d+$/.test(pid) || !/^\d+$/.test(startTime)) continue;
-    rows.push({ tty, pid: Number(pid), startTime: Number(startTime) });
+    rows.push({ tty, pid: Number(pid), startTime: Number(startTime), uid: parseUid(uid) });
   }
   return rows;
+}
+
+/**
+ * The uid column, or null when it is absent or not a plain number. "-" is the
+ * probe saying it could not read /proc, which must stay distinct from root (0).
+ * @param {string|undefined} text - the value after starttime on a census line.
+ * @returns {number|null} the uid, or null when unknown.
+ */
+function parseUid(text) {
+  return typeof text === "string" && /^\d+$/.test(text) ? Number(text) : null;
 }
 
 /**

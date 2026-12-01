@@ -30,6 +30,12 @@ const INTERPOLATION = "$" + "{";
   for (const marker of ["#meta", "#cpu", "#mem", "#load", "#uptime", "#net", "#gpu", "#procs", "#df", "#diskstats", "#end"]) {
     assert.ok(script.includes("echo \"" + marker + "\""), "the slow script announces " + marker);
   }
+  // WHO the session is, from the same section as WHERE it is. Both lines are a
+  // plain printf plus one substitution, so they add no single quote and no
+  // template syntax to the sh -c body the tests above pin.
+  assert.ok(script.includes("printf \"user=%s\\n\" \"$(id -un 2>/dev/null)\""),
+    "the inventory asks for the remote login name (id -un resolves the passwd name, not the local account)");
+  assert.ok(script.includes("printf \"home=%s\\n\" \"$HOME\""), "and for that account's home directory");
   // ps prints in pid order, so a cap before the sort kept the 200 lowest pids
   // and the parser then ranked those: on a host with more processes than the
   // cap, the busiest one (usually a recent, high-pid process) was never seen.
@@ -111,6 +117,8 @@ function linuxProbeText(extra = {}) {
     "kernel=6.8.0-45-generic",
     "arch=x86_64",
     "host=prod-web-01",
+    "user=tangdz",
+    "home=/home/tangdz",
     "os=\"Ubuntu 24.04.1 LTS\"",
     "model=Intel(R) Xeon(R) Gold 6248 CPU @ 2.50GHz",
     "cores=16",
@@ -185,6 +193,14 @@ function linuxProbeText(extra = {}) {
   assert.equal(raw.complete, true);
   assert.equal(raw.meta.os, "Ubuntu 24.04.1 LTS", "quotes around PRETTY_NAME are stripped");
   assert.equal(raw.meta.cores, 16);
+  assert.equal(raw.meta.user, "tangdz", "the meta section names the remote account");
+  assert.equal(raw.meta.home, "/home/tangdz", "and its home directory");
+
+  // A host whose probe predates these lines, or a shell that cannot resolve the
+  // name, reads as unknown — never as an empty label in the panel.
+  const noLogin = parseProbe(["#meta", "sysname=Linux", "host=old-box", "#end"].join("\n")).meta;
+  assert.equal(noLogin.user, null, "a missing login name is null, not an empty string");
+  assert.equal(noLogin.home, null);
   assert.equal(raw.load.load[0], 0.08);
   assert.equal(raw.load.threads, 823);
   assert.equal(raw.uptimeSeconds, 3648123);
@@ -270,6 +286,8 @@ function linuxProbeText(extra = {}) {
   assert.equal(fast.value.disks.length, 3, "the disk list survives a fast tick");
   assert.equal(fast.value.capabilities.disks, true);
   assert.equal(fast.value.host.os, "Ubuntu 24.04.1 LTS", "the identity is carried too");
+  assert.equal(fast.value.host.user, "tangdz", "and the login name survives a fast tick");
+  assert.equal(fast.value.host.home, "/home/tangdz");
   assert.ok(fast.value.cpu.usagePercent !== null, "the fast tick still produces a CPU number");
 }
 
@@ -328,11 +346,29 @@ function linuxProbeText(extra = {}) {
     carry: { meta: first.value.host === undefined ? null : parseProbe(linuxProbeText()).meta, df: first.value.disks }
   });
   const unsupported = buildSample(parseProbe(""), null, { now: t0, durationMs: 3 });
-  for (const sample of [first, second, fast, unsupported]) {
+  // A host half older than the user/home probe answers the same shape without
+  // those lines: the optional fields must not invalidate its sample.
+  const legacy = buildSample(parseProbe([
+    "#meta", "sysname=Linux", "kernel=5.4.0", "arch=x86_64", "host=old-box",
+    "#cpu", "cpu  1 0 1 100 0 0 0 0",
+    "#mem", "MemTotal: 1000 kB", "MemAvailable: 500 kB",
+    "#load", "0.00 0.00 0.00 1/10 1",
+    "#net", "  eth0: 1 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0",
+    "#gpu", "", "#procs", "  1 1.0 1.0 init", "#end"
+  ].join("\n")), null, { now: t0, durationMs: 4 });
+  assert.equal(legacy.value.host.user, undefined, "an older probe leaves the login absent, never an empty string");
+  assert.equal(first.value.host.user, "tangdz", "the login name reaches the wire");
+  assert.equal(first.value.host.home, "/home/tangdz");
+  for (const sample of [first, second, fast, legacy, unsupported]) {
     const wire = JSON.parse(JSON.stringify({ ok: true, value: sample.value }));
     const parsed = systemStatsResultSchema.safeParse(wire);
     assert.equal(parsed.success, true, "the host value matches the wire schema: " + JSON.stringify(parsed.error?.issues));
   }
+  // The codec returns the object it declared, so a field missing from the host
+  // schema never reaches the panel even when the sample carries it.
+  const kept = systemStatsResultSchema.parse(JSON.parse(JSON.stringify({ ok: true, value: first.value })));
+  assert.equal(kept.value.host.user, "tangdz", "the wire codec keeps the login name instead of stripping it");
+  assert.equal(kept.value.host.home, "/home/tangdz");
 }
 
 console.log("monitor parse: probe invariants, /proc dialects, rate math, carry-over and honest degradation: passed");

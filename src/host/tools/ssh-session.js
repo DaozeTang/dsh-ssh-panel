@@ -11,6 +11,61 @@ import { t } from "../../i18n/core.js";
 import { OPERATOR_APPROVAL_TIMEOUT_MS } from "../service/constants.js";
 import { processTerminalInput } from "../terminal/input.js";
 import { execPolicyLabel } from "../../shared/exec-policy-label.js";
+import { identityDetail, identityMismatchWarning } from "../exec/identity.js";
+
+/**
+ * One connection's remote session facts, as a tool result carries them.
+ *
+ * Every field is required because the probe always produces the same shape:
+ * a value the server could not answer (uid, home, shell…) is null, never
+ * absent. Only `probe: "unsupported"` identities stay out of results - there
+ * is nothing to describe on a device with no POSIX exec channel.
+ */
+const identitySchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    probe: { type: "string", required: true },
+    user: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
+    uid: { oneOf: [{ type: "integer" }, { type: "null" }], required: true },
+    gid: { oneOf: [{ type: "integer" }, { type: "null" }], required: true },
+    groups: { type: "array", required: true, items: { type: "string" } },
+    home: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
+    startDir: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
+    shell: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
+    loginShell: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
+    hostname: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
+    sysname: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
+    kernel: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
+    arch: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
+    os: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
+    container: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
+    execPath: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
+    privilege: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
+    loginMismatch: { type: "boolean", required: true }
+  }
+};
+
+/** The compact projection a connection list carries: who, home, machine. */
+const identityBriefSchema = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    user: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
+    home: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
+    os: { oneOf: [{ type: "string" }, { type: "null" }], required: true }
+  }
+};
+
+/** Whether an identity has anything worth reporting. */
+function reportableIdentity(identity) {
+  return identity !== undefined && identity !== null && identity.probe !== "unsupported";
+}
+
+/** The compact form of one identity, for listings. */
+function briefIdentity(identity) {
+  return { user: identity.user, home: identity.home, os: identity.os };
+}
 
 /** Whole seconds a prompt waits before Harbor withdraws it, for operator-facing copy. */
 export function approvalTimeoutSeconds(timeoutMs) {
@@ -250,6 +305,8 @@ export function registerSshSessionTools(ctx, service) {
                 port: { type: "integer", required: true },
                 username: { type: "string", required: true },
                 connected: { type: "boolean", required: true },
+                // Cached only: listing a connection never opens a probe channel.
+                remote: identityBriefSchema,
                 sessions: { type: "array", required: true, items: { type: "string" } },
                 terminals: {
                   type: "array",
@@ -262,7 +319,10 @@ export function registerSshSessionTools(ctx, service) {
                       ownerSessionId: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
                       openedBy: { type: "string", enum: ["panel", "agent"], required: true },
                       alive: { type: "boolean", required: true },
-                      mine: { type: "boolean", required: true }
+                      mine: { type: "boolean", required: true },
+                      // uid of the shell on this tty when the census saw it;
+                      // null when unknown (not Linux, tty not learned yet).
+                      shellUid: { oneOf: [{ type: "integer" }, { type: "null" }] }
                     }
                   }
                 },
@@ -307,7 +367,16 @@ export function registerSshSessionTools(ctx, service) {
           // The id in this listing belongs to the panel PTY, not the persistent
           // terminal registry; naming it invited terminal_send to reject it.
           const terminalNote = own.length > 0 ? " (your panel terminal is open; call terminal_open with type harbor-ssh to get its registry session id)" : "";
-          return `${connection.connectionId === value.activeConnectionId ? "* " : "- "}${connection.name ?? connection.host}: ${connection.username}@${connection.host}:${connection.port}${terminalNote}${others ? ` (+${others} terminal${others === 1 ? "" : "s"} in other conversations)` : ""}`;
+          // Who the server says this session is. Until the probe has run, say so
+          // instead of leaving the model to guess from the username we asked for.
+          const session = connection.remote
+            ? [connection.remote.user, connection.remote.home ? `home ${connection.remote.home}` : null, connection.remote.os].filter(Boolean).join(", ")
+            : "identity not probed yet (call ssh_info)";
+          // A terminal whose shell is root while ssh_exec is not is the one case
+          // where "who am I" has two different right answers.
+          const rootShell = own.some((terminal) => terminal.shellUid === 0) && connection.remote?.user !== "root";
+          const rootNote = rootShell ? " (its shell runs as root; ssh_exec does not)" : "";
+          return `${connection.connectionId === value.activeConnectionId ? "* " : "- "}${connection.name ?? connection.host}: ${connection.username}@${connection.host}:${connection.port} — ${session}${rootNote}${terminalNote}${others ? ` (+${others} terminal${others === 1 ? "" : "s"} in other conversations)` : ""}`;
         }));
         if (value.resources !== undefined) {
           lines.push("");
@@ -321,7 +390,19 @@ export function registerSshSessionTools(ctx, service) {
     async execute(_args, exec) {
       const result = await service.list({ sessionId: service.terminalOwner?.(exec?.agent) ?? undefined });
       if (!result.ok) throw new Error(`ssh_list failed: ${result.error.message}`);
-      return result.value;
+      const value = result.value;
+      // The cache only. A listing that probed would turn "which servers are
+      // open?" into one exec round trip per server.
+      value.connections = value.connections.map((connection) => {
+        const identity = service.cachedIdentity?.(connection.connectionId);
+        const enriched = (connection.terminals ?? []).map((terminal) => ({
+          ...terminal,
+          shellUid: service.terminalShellUid?.(terminal.sessionId) ?? null
+        }));
+        const next = { ...connection, terminals: enriched };
+        return reportableIdentity(identity) ? { ...next, remote: briefIdentity(identity) } : next;
+      });
+      return value;
     }
   }));
 
@@ -357,6 +438,9 @@ export function registerSshSessionTools(ctx, service) {
           host: { type: "string", required: true },
           port: { type: "integer", required: true },
           username: { type: "string", required: true },
+          // What the server actually granted, probed once at connect time.
+          // Absent on a device with no POSIX exec channel to ask.
+          remote: identitySchema,
           legacyFallback: { type: "boolean" },
           bannerRepair: { type: "boolean" },
           terminalOpened: { type: "boolean" },
@@ -367,6 +451,13 @@ export function registerSshSessionTools(ctx, service) {
       render(args, value) {
         const conn = value ?? {};
         const base = `Connected ${args.username}@${args.host} (id: ${conn.connectionId ?? "?"})`;
+        // The one line that stops the model from asking who it is: account,
+        // home, shell and machine, as the server itself reported them.
+        const remote = reportableIdentity(conn.remote) ? `\nRemote session: ${identityDetail(conn.remote)}` : "";
+        // A ForceCommand or bastion wrapper can put the session under an
+        // account other than the one we authenticated as; every later command
+        // runs as THAT account.
+        const mismatch = reportableIdentity(conn.remote) ? identityMismatchWarning(conn.remote, args.username) : null;
         // Anything unusual about the handshake must be visible in the tool
         // result, not only in the host log — a weakened transport or a rewritten
         // banner is something the operator has to know about to act on it.
@@ -376,7 +467,7 @@ export function registerSshSessionTools(ctx, service) {
             ? `\nThe connection is open, but the side-panel terminal could not be opened: ${conn.terminalWarning}`
             : "";
         const warning = conn.warning ? `\n⚠️ ${conn.warning}` : "";
-        return [{ type: "text", text: base + terminal + warning }];
+        return [{ type: "text", text: base + remote + (mismatch ? `\n⚠️ ${mismatch}` : "") + terminal + warning }];
       }
     },
     async execute(args, exec) {
@@ -393,13 +484,24 @@ export function registerSshSessionTools(ctx, service) {
       if (!result.ok) throw new Error(`ssh_connect failed: ${result.error.message}`);
       // A raw connect used to leave the sidebar blind: no terminal, no reveal.
       // Open the conversation's terminal and let the panel show the machine.
-      const visibility = await service.touchAgentTarget?.({
-        connectionId: result.value.connectionId,
-        ownerSessionId,
-        kind: "connect",
-        ensureTerminal: true
-      });
+      // The identity probe runs alongside it: both are facts about the session
+      // the model is about to work in, and neither may fail the connect.
+      const visibilityRequest = Promise.resolve()
+        .then(() => service.touchAgentTarget?.({
+          connectionId: result.value.connectionId,
+          ownerSessionId,
+          kind: "connect",
+          ensureTerminal: true
+        }))
+        .catch(() => undefined);
+      // A host whose service predates the probe (or a test double) simply has
+      // no identity to add: connect must never depend on it.
+      const identityRequest = Promise.resolve()
+        .then(() => service.probeIdentity?.({ connectionId: result.value.connectionId }))
+        .catch(() => null);
+      const [visibility, identityResult] = await Promise.all([visibilityRequest, identityRequest]);
       const value = { ...result.value };
+      if (identityResult?.ok === true && reportableIdentity(identityResult.value)) value.remote = identityResult.value;
       if (visibility?.ok === true) {
         // The panel terminal id stays internal: terminal_send/terminal_read
         // address the persistent-terminal registry, whose ids are minted only
@@ -433,6 +535,7 @@ export function registerSshSessionTools(ctx, service) {
           port: { type: "integer", required: true },
           username: { type: "string", required: true },
           reused: { type: "boolean", required: true },
+          remote: identitySchema,
           terminalOpened: { type: "boolean", required: true },
           warning: { type: "string" }
         }
@@ -442,13 +545,23 @@ export function registerSshSessionTools(ctx, service) {
         const hint = value.terminalOpened
           ? "\n" + t("需要交互时，调用 terminal_open（type 为 harbor-ssh）复用这条面板终端（若你已接管则新开一条）并取得 registry session id；terminal_list 只列出 registry 会话。")
           : "";
-        return [{ type: "text", text: (value.warning ? `${base}\n⚠️ ${value.warning}` : base) + hint }];
+        const remote = reportableIdentity(value.remote) ? `\nRemote session: ${identityDetail(value.remote)}` : "";
+        const mismatch = reportableIdentity(value.remote) ? identityMismatchWarning(value.remote, value.username) : null;
+        const warning = value.warning ? `\n⚠️ ${value.warning}` : "";
+        return [{ type: "text", text: base + remote + (mismatch ? `\n⚠️ ${mismatch}` : "") + warning + hint }];
       }
     },
     async execute(args, exec) {
       const result = await service.agentConnectProfile({ resource: args.resource, sessionId: service.terminalOwner?.(exec?.agent) ?? undefined });
       if (!result.ok) throw new Error(`ssh_connect_profile failed: ${result.error.message}`);
-      return result.value;
+      // The account behind the connection is part of "which machine did I just
+      // land on"; asking here saves the model a discovery sweep.
+      const identityResult = await Promise.resolve()
+        .then(() => service.probeIdentity?.({ connectionId: result.value.connectionId }))
+        .catch(() => null);
+      const value = { ...result.value };
+      if (identityResult?.ok === true && reportableIdentity(identityResult.value)) value.remote = identityResult.value;
+      return value;
     }
   }));
 
@@ -458,7 +571,8 @@ export function registerSshSessionTools(ctx, service) {
     parameters: {
       connection_id: { type: "string", description: "Optional. Omit to target the current right-side SSH connection." },
       command: { type: "string", required: true, description: "The shell command to execute." },
-      timeout_ms: { type: "integer", description: "Timeout in milliseconds, defaults to 30000." }
+      timeout_ms: { type: "integer", description: "Timeout in milliseconds, defaults to 30000." },
+      login: { type: "boolean", description: "Run the command through the login shell (\"$SHELL\" -lc) so profile PATH entries (pyenv, conda, modules, ~/.local/bin) exist, exactly as in the panel terminal. Off by default: a profile that prints a banner leaks into stdout, and it costs one shell startup per command. Ignored when the login shell is not POSIX-family." }
     },
     output: {
       schema: {
@@ -471,6 +585,12 @@ export function registerSshSessionTools(ctx, service) {
           stdout: { type: "string", required: true },
           stderr: { type: "string", required: true },
           cwd: { oneOf: [{ type: "string" }, { type: "null" }], required: true },
+          // Where cwd came from: the panel terminal's directory ("terminal"),
+          // the login home the exec channel starts in ("login-home"), or
+          // nothing known ("unknown"). The command runs in cwd either way.
+          cwdSource: { type: "string" },
+          // True only when login:true was honoured (POSIX login shell).
+          loginShellApplied: { type: "boolean" },
           commandId: { type: "string", required: true },
           startedAt: { type: "string", required: true },
           finishedAt: { type: "string", required: true },
@@ -519,10 +639,18 @@ export function registerSshSessionTools(ctx, service) {
           body += `\n[trash]\n${lines.join("\n")}`;
         }
         // Where the command ran. First line, so relative-path output always
-        // has its context above it; null spells out the home fallback.
-        const cwdNote = value.cwd
-          ? `[cwd: ${value.cwd}]`
- : "[cwd: login directory — no interactive shell directory detected]";
+        // has its context above it. When the panel terminal's directory cannot
+        // be resolved the exec channel still starts in the login home, and that
+        // path is reported rather than a vague "login directory": a guessed
+        // path would be worse than none, an exact one is better than both.
+        let cwdNote;
+        if (value.cwd) {
+          cwdNote = value.cwdSource === "login-home"
+            ? `[cwd: ${value.cwd} — login home; the panel terminal's directory was not detected]`
+            : `[cwd: ${value.cwd}]`;
+        } else {
+          cwdNote = "[cwd: unknown — no interactive shell directory, and no login home reported]";
+        }
         return [{ type: "text", text: `${cwdNote}\n${body}` }];
       }
     },
@@ -545,6 +673,9 @@ export function registerSshSessionTools(ctx, service) {
         connectionId,
         command: args.command,
         timeoutMs: args.timeout_ms ?? 30000,
+        // Opt-in login-shell semantics: the same PATH the operator sees in the
+        // panel, at the cost of one shell startup and any profile banner.
+        login: args.login === true,
         sessionId: ownerSessionId,
         // The pre-execute gate records its voucher under the execution id;
         // the inner gate consumes it so an operator-approved command runs.
@@ -558,6 +689,111 @@ export function registerSshSessionTools(ctx, service) {
   }));
 
 
+
+  ctx.tools.register(defineTool({
+    name: "ssh_info",
+    description: "Report who this SSH session actually is on the server and where it lives: remote user, uid/gid/groups, home directory, login shell, distro, kernel and architecture, the PATH the exec channel sees, and the directory commands actually start in. The facts are probed once when the connection opens and cached; pass refresh after the operator changed identity inside the panel terminal (sudo -i, docker exec -it) or remounted the home. Use this instead of running whoami, id, echo $HOME, uname -a or cat /etc/os-release one by one. Note that ssh_exec runs a NON-login shell, so profile-set PATH entries (pyenv, conda, modules, ~/.local/bin) are absent unless ssh_exec is called with login: true.",
+    parameters: {
+      connection_id: { type: "string", description: "Optional. Omit to target the current right-side SSH connection." },
+      refresh: { type: "boolean", description: "Discard the cached answer and probe the server again." },
+      probe_privilege: { type: "boolean", description: "Also test whether this account can sudo without a password. Off by default: the check writes an auth-log entry on some servers and can be slow against a remote NSS backend." }
+    },
+    output: {
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          connectionId: { type: "string", required: true },
+          name: { type: "string" },
+          host: { type: "string", required: true },
+          port: { type: "integer", required: true },
+          username: { type: "string", required: true },
+          remote: identitySchema,
+          privilege: { type: "string" },
+          // The PATH a login shell reports; differs from the exec channel's.
+          loginPath: { type: "string" },
+          // Best effort: the directory the panel shell announced through OSC 7 /
+          // 3008. Absent on servers without shell integration.
+          terminalCwd: { type: "string" },
+          unavailable: { type: "string" }
+        }
+      },
+      render(_args, value) {
+        const lines = [`Connection: ${value.name ?? value.host} (${value.username}@${value.host}:${value.port})`];
+        if (!reportableIdentity(value.remote)) {
+          // A device with no POSIX exec channel has no identity to report, and
+          // saying so is more useful than an empty object.
+          lines.push("Remote identity is unavailable on this host: the exec channel never answered the probe (a network-CLI device or a Windows default shell).");
+        } else {
+          const remote = value.remote;
+          lines.push(`Remote session: ${identityDetail(remote)}`);
+          if (remote.groups.length > 0) lines.push(`groups: ${remote.groups.join(", ")}`);
+          lines.push(`commands start in: ${remote.startDir ?? "unknown"}`);
+          if (remote.execPath !== null) lines.push(`PATH (ssh_exec): ${remote.execPath}`);
+          if (value.loginPath !== undefined) {
+            const differs = remote.execPath !== null && value.loginPath !== remote.execPath;
+            lines.push(`PATH (login shell): ${value.loginPath}${differs ? " (differs - use this one to ask whether a tool exists in the operator's terminal)" : ""}`);
+          }
+          if (remote.container !== null) lines.push(`container: ${remote.container}`);
+          if (remote.privilege === "root") lines.push("permission: root (uid 0)");
+          const mismatch = identityMismatchWarning(remote, value.username);
+          if (mismatch !== null) lines.push(`⚠️ ${mismatch}`);
+        }
+        if (value.terminalCwd !== undefined) {
+          lines.push(`panel terminal is in: ${value.terminalCwd} (announced by the shell itself; ssh_exec still starts where its /proc resolver says)`);
+        }
+        if (value.privilege !== undefined) {
+          lines.push(`passwordless sudo: ${value.privilege === "sudo-nopasswd" ? "yes" : value.privilege === "root" ? "not needed (already root)" : "no"}`);
+        }
+        return [{ type: "text", text: lines.join("\n") }];
+      }
+    },
+    async execute(args, exec) {
+      const ownerSessionId = service.terminalOwner?.(exec?.agent) ?? undefined;
+      const selected = service.resolveConnection(args.connection_id, ownerSessionId);
+      if (!selected.ok) throw new Error(`ssh_info failed: ${selected.error.message}`);
+      // Read-only, but still agent activity: reveal the machine in the panel.
+      // No terminal is forced for a question.
+      try {
+        await service.touchAgentTarget?.({ connectionId: selected.connectionId, ownerSessionId, kind: "status", ensureTerminal: false });
+      } catch {}
+      const connection = selected.connection;
+      // The resolved connection, not the caller's spelling: the probe must land
+      // on the same server the render describes, even if the active one moved.
+      const result = await service.probeIdentity({ connectionId: selected.connectionId, refresh: args.refresh === true });
+      if (!result.ok) throw new Error(`ssh_info failed: ${result.error.message}`);
+      const value = {
+        connectionId: selected.connectionId,
+        host: connection.host,
+        port: connection.port,
+        username: connection.username
+      };
+      if (connection.name !== undefined) value.name = connection.name;
+      if (reportableIdentity(result.value)) value.remote = result.value;
+      else value.unavailable = "the server never answered the identity probe";
+      // The login PATH is the one fact that explains "which python works in my
+      // terminal but not in ssh_exec", so it travels with the same answer.
+      const loginPath = await Promise.resolve()
+        .then(() => service.probeLoginPath?.({ connectionId: selected.connectionId, refresh: args.refresh === true }))
+        .catch(() => null);
+      if (loginPath?.ok === true && loginPath.value !== null) value.loginPath = loginPath.value;
+      if (args.probe_privilege === true) {
+        const privilege = await service.probePrivilege({ connectionId: selected.connectionId }).catch(() => null);
+        if (privilege?.ok === true) value.privilege = privilege.value;
+      }
+      // Best effort, and recorded only: exec placement still comes from the
+      // /proc resolver, never from a marker the shell wrote.
+      try {
+        const own = [...(service.sessions?.values?.() ?? [])].find((session) =>
+          session.connectionId === selected.connectionId
+          && session.exited === null
+          && (ownerSessionId === null || session.ownerSessionId === ownerSessionId)
+          && typeof session.oscCwd === "string");
+        if (own !== undefined) value.terminalCwd = own.oscCwd;
+      } catch { /* a session store that cannot be read has nothing to add */ }
+      return value;
+    }
+  }));
 
   ctx.tools.register(defineTool({
     name: "ssh_disconnect",

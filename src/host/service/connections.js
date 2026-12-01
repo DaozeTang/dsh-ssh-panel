@@ -785,9 +785,11 @@ export const withConnections = (Base) => class extends Base {
     // old link must not keep routing this connection to the interactive
     // terminal after the self-healing reconnect.
     record.loginShell = undefined;
-    record.loginShellProbe = undefined;
-    record.loginShellProbeFailures = 0;
-    record.loginShellRetryAt = undefined;
+    record.identity = undefined;
+    record.identityProbe = undefined;
+    record.loginPath = undefined;
+    record.identityFailures = 0;
+    record.identityRetryAt = undefined;
     record.execStalled = false;
     // The conversation's binding deliberately SURVIVES a transport loss: the
     // self-healing reconnect below reuses this very record, and dropping the

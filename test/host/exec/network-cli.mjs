@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import HarborService from "../../../src/index.js";
 import { extractCliPrompt, promptReturned, cliPageRequested, stripCliOutput, sanitizeCliCommand, stripAnsiCodes } from "../../../src/host/exec/network-cli.js";
+import { IDENTITY_END, IDENTITY_MARKER } from "../../../src/host/exec/identity.js";
 
 // ── pure helpers ────────────────────────────────────────────────────────────
 {
@@ -339,8 +340,13 @@ const VRP_TAIL = "Info: The max number of VTY users is 10.\r\n<S12712>";
   assert.equal(await service.resolveLoginShell(conn), null, "the retry window answers without touching the wire");
   assert.equal(probes, 1, "no second probe inside the backoff window");
 
-  conn.loginShellRetryAt = 0;
-  service.collectExecOutput = async () => { probes += 1; return { timedOut: false, stdout: "/bin/bash\n", exitCode: 0 }; };
+  conn.identityRetryAt = 0;
+  service.collectExecOutput = async () => {
+    probes += 1;
+    // The probe answers with the identity script's wire format; the shell family
+    // travels as the `shell=` field of the same run (see exec/identity.js).
+    return { timedOut: false, stdout: `${IDENTITY_MARKER}\nshell=/bin/bash\nuser=ops\n${IDENTITY_END}\n`, exitCode: 0 };
+  };
   assert.equal(await service.resolveLoginShell(conn), "bash", "the retry recovers the shell name");
   assert.equal(conn.execStalled, false);
   assert.equal(conn.loginShell, "bash");
@@ -350,10 +356,10 @@ const VRP_TAIL = "Info: The max number of VTY users is 10.\r\n<S12712>";
 // ── a healthy exec clears the probe backoff ─────────────────────────────────
 {
   const service = makeService();
-  const conn = { execStalled: true, loginShellRetryAt: Date.now() + 60000 };
+  const conn = { execStalled: true, identityRetryAt: Date.now() + 60000 };
   service.markExecChannelHealthy(conn);
   assert.equal(conn.execStalled, false);
-  assert.equal(conn.loginShellRetryAt, undefined, "a completed exec proves the channel works");
+  assert.equal(conn.identityRetryAt, undefined, "a completed exec proves the channel works");
 }
 
 console.log("network cli: prompts, stripping, paging, guards, routing, P0 settle: passed");

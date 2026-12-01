@@ -72,6 +72,10 @@ export const withFiles = (Base) => class extends Base {
       // error is consumed here instead of becoming an uncaught event.
       const drop = () => {
         if (connection.sftp === sftp) connection.sftp = null;
+        // The home came from this subsystem's cwd; a new one may answer
+        // differently (a different server behind the same name, a remounted
+        // home), so the cached answer dies with it.
+        connection.sftpHome = undefined;
       };
       sftp.once?.("close", drop);
       sftp.once?.("end", drop);
@@ -108,6 +112,32 @@ export const withFiles = (Base) => class extends Base {
    */
   async sftpHomePath(sftp) {
     return this.sftpDeadline(this.sftpCall(sftp, (cb) => sftp.sftp.realpath(".", cb)));
+  }
+
+  /**
+   * The login home, cached on the connection record for the agent tools.
+   *
+   * The file pane has always opened at realpath("."); the agent tools needed
+   * the same answer for tilde expansion and for the default listing directory,
+   * and asking per call would put two extra SFTP round trips on every file
+   * operation. A failure is NOT cached (a dead subsystem must be retried once
+   * it reopens); the cache is dropped with the subsystem itself.
+   *
+   * @param {object} connection - live connection record.
+   * @returns {Promise<string|null>} absolute home path, or null when unknown.
+   */
+  async remoteHomeFor(connection) {
+    if (connection.sftpHome !== undefined) return connection.sftpHome;
+    const sftp = await this.requireSftp(connection);
+    if (!sftp.ok) return null;
+    try {
+      const home = await this.sftpHomePath(sftp.sftp);
+      if (typeof home !== "string" || !home.startsWith("/")) return null;
+      connection.sftpHome = home === "/" ? home : home.replace(/\/+$/, "");
+      return connection.sftpHome;
+    } catch {
+      return null;
+    }
   }
 
   /**

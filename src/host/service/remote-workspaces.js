@@ -6,7 +6,7 @@ import { posix } from "node:path";
 import { findReusableProfileConnection } from "../resources/profile-connection.js";
 import { normalizeOwner, pickOwnerSession } from "../terminal/owner.js";
 import { AUTO_CONNECT_DISABLED_MESSAGE } from "../resources/agent-connect.js";
-import { RemoteWorkspacePathError, remoteWorkspacePromptText, normalizeRemoteRoot, resolveRemotePath, isRemotePathInside, workspaceRelativePart, assertNoControlCharacters, REMOTE_WORKSPACE_OFFLINE, REMOTE_WORKSPACE_OUTSIDE } from "../resources/remote-workspace.js";
+import { RemoteWorkspacePathError, remoteWorkspacePromptText, normalizeRemoteRoot, resolveRemotePath, isRemotePathInside, workspaceRelativePart, assertNoControlCharacters, expandRemoteHome, REMOTE_WORKSPACE_OFFLINE, REMOTE_WORKSPACE_OUTSIDE } from "../resources/remote-workspace.js";
 import { fail } from "../../rpc/envelope.js";
 import { t } from "../../i18n/core.js";
 
@@ -162,9 +162,23 @@ export const withRemoteWorkspaces = (Base) => class extends Base {
         throw new RemoteWorkspacePathError("path must not be empty", REMOTE_WORKSPACE_OUTSIDE);
       }
       assertNoControlCharacters(path);
-      return { connectionId: request.connectionId, path, bound: false };
+      // The tilde is answered by the server itself (SFTP realpath(".")), not by
+      // this host: without it "~" reached SFTP verbatim and failed with an
+      // opaque error, so a model had to discover the absolute home first.
+      const selected = this.resolveConnection(request.connectionId);
+      const home = selected.ok ? await this.remoteHomeFor(selected.connection) : null;
+      return { connectionId: request.connectionId, path: expandRemoteHome(path, home), bound: false };
     }
     const record = binding.record;
+    // A bound workspace resolves against an absolute root; "~" would silently
+    // mean the login home and then land outside the root with a confusing
+    // containment error. Say what is wrong instead.
+    if (typeof request.path === "string" && (request.path.trim() === "~" || request.path.trim().startsWith("~/"))) {
+      throw new RemoteWorkspacePathError(
+        `"~" cannot be used inside the remote workspace ${JSON.stringify(record.remotePath)}; use an absolute path under it`,
+        REMOTE_WORKSPACE_OUTSIDE
+      );
+    }
     const subdirectory = binding.relative === undefined ? workspaceRelativePart(record.workspacePath, sessionDirectory) : binding.relative;
     const base = subdirectory === null || subdirectory === "" ? record.remotePath : `${record.remotePath}/${subdirectory}`;
     let resolvedPath;

@@ -65,7 +65,12 @@ export function renderStatusText(value) {
   }
   const lines = [];
   const host = value.host ?? {};
-  const head = [host.hostname, host.os, host.kernel ? "kernel " + host.kernel : null, host.arch,
+  // The account the server granted, when the connection's identity probe has
+  // run: "which machine" without "which user on it" is half an answer.
+  const who = typeof host.user === "string" && host.user !== ""
+    ? (host.hostname ? `${host.user}@${host.hostname}` : host.user)
+    : host.hostname;
+  const head = [who, host.os, host.kernel ? "kernel " + host.kernel : null, host.arch,
     host.uptimeSeconds !== undefined ? "up " + duration(host.uptimeSeconds) : null].filter(Boolean);
   if (head.length > 0) lines.push(head.join(" · "));
 
@@ -127,7 +132,15 @@ export function registerStatusTools(ctx, service) {
       } catch {}
       const result = await service.systemStats({ connectionId: selected.connectionId, refresh: args.refresh === true });
       if (!result.ok) throw new Error("ssh_status failed: " + result.error.message);
-      return result.value;
+      const value = result.value;
+      // Zero extra round trips: the identity is already cached on the
+      // connection by ssh_connect / ssh_info. Never probe from a status read.
+      const identity = service.cachedIdentity?.(selected.connectionId);
+      if (identity !== undefined && identity !== null && identity.probe !== "unsupported") {
+        value.session = { user: identity.user, home: identity.home, shell: identity.shell };
+        if (value.host !== undefined && value.host !== null && typeof value.host.user !== "string") value.host.user = identity.user;
+      }
+      return value;
     }
   }));
 }

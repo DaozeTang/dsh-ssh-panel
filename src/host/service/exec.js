@@ -7,6 +7,7 @@ import { extractCliPrompt, promptReturned, cliPageRequested, stripCliOutput, san
 import { assessShellCommand, CATEGORY_DELETE_FILES } from "../policy/safety.js";
 import { buildTrashCommand, parseSimpleDeleteCommand, parseTrashOutput } from "../files/trash.js";
 import { EXEC_CWD_ERROR_PREFIX, buildCwdAwareCommand, censusPidFor, execEchoWarning, extractExecCwd, posixLoginShell } from "../exec/cwd.js";
+import { buildIdentityCommand, buildLoginPathCommand, buildLoginShellCommand, buildPrivilegeCommand, parseIdentityOutput } from "../exec/identity.js";
 import { processTerminalInput } from "../terminal/input.js";
 import { anonymousSessions, pickOwnerSession } from "../terminal/owner.js";
 import { fail } from "../../rpc/envelope.js";
@@ -137,55 +138,204 @@ export const withExec = (Base) => class extends Base {
   }
 
   /**
-   * One-time probe of the connection's login shell — the binary sshd runs for
-   * exec channels — cached on the connection record. `echo $SHELL` is a bare
-   * variable expansion valid in every shell family, so the probe itself never
-   * breaks fish/csh; unknown or exotic families keep the plain-exec behavior.
-   * A transient probe failure clears itself so a later exec can retry.
+   * One-time probe of the remote session's identity — which account this
+   * connection really runs as, where its home is, and which machine it is —
+   * cached on the connection record.
+   *
+   * It replaces the old `echo $SHELL` probe rather than adding a second
+   * channel: the same read-only exec round trip now answers "who am I" as well
+   * as "which shell". Without that answer the model received nothing but the
+   * username we ASKED for, so every conversation rediscovered the same facts
+   * with its own whoami/id/echo $HOME/uname pipeline before it dared to act.
+   *
+   * A transient failure clears itself so a later exec can retry; a host that
+   * answers the channel with something other than the probe (a VRP banner, a
+   * Windows cmd.exe echo) is remembered as "unsupported" so nothing asks again.
+   *
+   * @param {object} conn - live connection record.
+   * @returns {Promise<object|null>} the identity, or null when the host never
+   *   answered (network CLI, Windows default shell, silent exec channel).
    */
-  resolveLoginShell(conn) {
-    if (conn.loginShell !== undefined) return Promise.resolve(conn.loginShell);
-    if (conn.loginShellProbe !== undefined) return conn.loginShellProbe;
+  async resolveRemoteIdentity(conn) {
+    if (conn.identity !== undefined) return conn.identity;
+    if (conn.identityProbe !== undefined) return conn.identityProbe;
     // A silent probe is retried later, not turned into a permanent fact: a
     // slow NFS home or a temporarily full MaxSessions looks exactly like a
     // network device, and caching "no shell" for the record's lifetime routed
     // every later exec through the interactive terminal with no way back.
-    if (typeof conn.loginShellRetryAt === "number" && Date.now() < conn.loginShellRetryAt) {
-      return Promise.resolve(null);
+    if (typeof conn.identityRetryAt === "number" && Date.now() < conn.identityRetryAt) {
+      return null;
     }
-    const probe = this.collectExecOutput(conn.client, "echo $SHELL", 10000)
+    const probe = this.collectExecOutput(conn.client, buildIdentityCommand(), 10000)
       .then((state) => {
-        const name = state.stdout.trim().split("/").pop() ?? "";
         // This probe is the authoritative exec-channel test in BOTH directions:
         // a timeout with nothing back may be the network-device signature (#33)
-        // — or a healthy host having a bad minute — while a shell name coming
+        // — or a healthy host having a bad minute — while an identity coming
         // back proves the channel works, so a stall remembered earlier is
         // cleared instead of downgrading a healthy host for good.
         if (state.timedOut && state.stdout === "" && state.exitCode === null) {
           conn.execStalled = true;
           // Back off geometrically: a real network device would otherwise get
           // one fresh exec channel every minute for the life of the process.
-          const failures = (conn.loginShellProbeFailures ?? 0) + 1;
-          conn.loginShellProbeFailures = failures;
+          const failures = (conn.identityFailures ?? 0) + 1;
+          conn.identityFailures = failures;
           const delay = Math.min(60 * 60 * 1000, LOGIN_SHELL_PROBE_RETRY_MS * 2 ** Math.min(failures - 1, 5));
-          conn.loginShellRetryAt = Date.now() + delay;
+          conn.identityRetryAt = Date.now() + delay;
           return null;
         }
         conn.execStalled = false;
-        conn.loginShellProbeFailures = 0;
-        conn.loginShellRetryAt = undefined;
-        conn.loginShell = name.length > 0 ? name.toLowerCase() : null;
-        return conn.loginShell;
+        conn.identityFailures = 0;
+        conn.identityRetryAt = undefined;
+        // The connection's own username is what we authenticated as; the
+        // probe reports what the server granted, which can differ behind a
+        // ForceCommand or a bastion wrapper.
+        const identity = parseIdentityOutput(state.stdout, { requestedUser: conn.username });
+        conn.identity = identity ?? { probe: "unsupported" };
+        conn.loginShell = identity === null ? null : identity.loginShell;
+        return conn.identity;
       })
       .catch(() => {
-        // Leave loginShell undefined: the next exec re-probes once the
-        // transport is healthy again. This call keeps the plain behavior.
+        // Leave identity undefined: the next exec re-probes once the transport
+        // is healthy again. This call keeps the plain behavior.
         return null;
       });
-    conn.loginShellProbe = probe;
-    const clear = () => { if (conn.loginShellProbe === probe) conn.loginShellProbe = undefined; };
+    conn.identityProbe = probe;
+    const clear = () => { if (conn.identityProbe === probe) conn.identityProbe = undefined; };
     probe.then(clear, clear);
     return probe;
+  }
+
+  /**
+   * The connection's already-probed identity, or undefined when it has not been
+   * asked yet. Never touches the wire: list and prompt paths must not block.
+   *
+   * @param {string|undefined} connectionId - the connection, or the active one.
+   * @returns {object|undefined} the cached identity.
+   */
+  cachedIdentity(connectionId) {
+    const selected = this.resolveConnection(connectionId);
+    return selected.ok ? selected.connection.identity : undefined;
+  }
+
+  /**
+   * Probe (or deliberately re-probe) one connection's identity for a tool.
+   *
+   * A refresh exists because the operator can change who the session is from
+   * inside the panel terminal (`sudo -i`, `docker exec -it`) or remount the
+   * home; the cached answer would then describe a session that no longer exists.
+   *
+   * @param {{connectionId?: string, refresh?: boolean}} [request] - target and
+   *   whether the cached answer should be discarded first.
+   * @returns {Promise<{ok: true, value: object|null}|{ok: false, error: object}>}
+   */
+  async probeIdentity(request = {}) {
+    const selected = this.resolveConnection(request.connectionId);
+    if (!selected.ok) return selected;
+    const conn = selected.connection;
+    if (request.refresh === true) {
+      conn.identity = undefined;
+      conn.identityRetryAt = undefined;
+    }
+    if (!(await this.ensureAlive(conn))) {
+      return { ok: false, error: fail("connection-lost", `connection "${selected.connectionId}" is down and could not be re-established`) };
+    }
+    return { ok: true, value: await this.resolveRemoteIdentity(conn) };
+  }
+
+  /**
+   * The uid the interactive shell on one terminal's tty had when the census
+   * looked at it, or null when that is unknown (not Linux, no tty learned yet).
+   *
+   * It answers "is the shell I am watching a different account than the one
+   * ssh_exec runs as?" — the sudo/su surprise where the prompt says root and
+   * the command runs as the login user.
+   *
+   * @param {string} sessionId - a live PTY session id.
+   * @returns {number|null} the shell's uid, or null.
+   */
+  terminalShellUid(sessionId) {
+    const session = this.sessions?.get?.(sessionId);
+    if (session === undefined) return null;
+    const tty = session.tty;
+    if (typeof tty !== "string" || tty === "") return null;
+    const conn = this.connections?.get?.(session.connectionId);
+    const row = (conn?.ttyCensus ?? []).find((candidate) => candidate.tty === tty);
+    return typeof row?.uid === "number" ? row.uid : null;
+  }
+
+  /**
+   * The PATH the login shell reports, or null when it cannot be asked.
+   *
+   * `ssh_exec` runs a non-login shell, so `which python` there can disagree
+   * with the terminal the operator is looking at: profile files add pyenv,
+   * conda, modules and ~/.local/bin. Reporting both paths turns that silent
+   * disagreement into a fact the model can reason about.
+   *
+   * Only POSIX-family shells are asked: fish keeps PATH as a list, so its
+   * answer would look like a path and not be one.
+   *
+   * @param {{connectionId?: string, refresh?: boolean}} [request] - target.
+   * @returns {Promise<{ok: true, value: string|null}|{ok: false, error: object}>}
+   */
+  async probeLoginPath(request = {}) {
+    const selected = this.resolveConnection(request.connectionId);
+    if (!selected.ok) return selected;
+    const conn = selected.connection;
+    if (request.refresh === true) conn.loginPath = undefined;
+    if (conn.loginPath !== undefined) return { ok: true, value: conn.loginPath };
+    const shell = await this.resolveLoginShell(conn);
+    if (!posixLoginShell(shell)) return { ok: true, value: null };
+    if (!(await this.ensureAlive(conn))) {
+      return { ok: false, error: fail("connection-lost", `connection "${selected.connectionId}" is down and could not be re-established`) };
+    }
+    // The absolute shell path the identity probe saw answers best; the bare
+    // family name is a working fallback (the login shell resolves itself).
+    const state = await this.collectExecOutput(conn.client, buildLoginPathCommand(conn.identity?.shell ?? shell), 5000);
+    const answer = state.stdout.trim().split(/\r?\n/).at(-1) ?? "";
+    conn.loginPath = answer.includes("/") ? answer : null;
+    return { ok: true, value: conn.loginPath };
+  }
+
+  /**
+   * Whether this account can escalate — asked only when a tool call asks for it.
+   *
+   * The answer is one of "root" | "sudo-nopasswd" | "user", cached for the
+   * connection because the operator's sudoers file does not change per command.
+   *
+   * @param {{connectionId?: string, refresh?: boolean}} [request] - target.
+   * @returns {Promise<{ok: true, value: string}|{ok: false, error: object}>}
+   */
+  async probePrivilege(request = {}) {
+    const selected = this.resolveConnection(request.connectionId);
+    if (!selected.ok) return selected;
+    const conn = selected.connection;
+    if (request.refresh === true) conn.privilege = undefined;
+    if (typeof conn.privilege === "string") return { ok: true, value: conn.privilege };
+    if (!(await this.ensureAlive(conn))) {
+      return { ok: false, error: fail("connection-lost", `connection "${selected.connectionId}" is down and could not be re-established`) };
+    }
+    const state = await this.collectExecOutput(conn.client, buildPrivilegeCommand(), 5000);
+    // The device may echo the command; the answer is the LAST line printed.
+    const answer = state.stdout.trim().split(/\r?\n/).at(-1) ?? "";
+    const value = answer === "root" || answer === "sudo-nopasswd" ? answer : "user";
+    conn.privilege = value;
+    return { ok: true, value };
+  }
+
+  /**
+   * The shell sshd runs exec channels through — not necessarily the one the
+   * panel's interactive PTY shows. Thin wrapper over the cached identity so the
+   * call sites that only need the family name stay unchanged.
+   *
+   * @param {object} conn - live connection record.
+   * @returns {Promise<string|null>} e.g. "bash", or null when unknown.
+   */
+  async resolveLoginShell(conn) {
+    // A known family answers without the wire: the exec path asks this on every
+    // command, and the identity probe is one round trip that must happen once.
+    if (conn.loginShell !== undefined) return conn.loginShell;
+    const identity = await this.resolveRemoteIdentity(conn);
+    return identity?.loginShell ?? null;
   }
 
   /**
@@ -196,8 +346,8 @@ export const withExec = (Base) => class extends Base {
    */
   markExecChannelHealthy(conn) {
     conn.execStalled = false;
-    conn.loginShellProbeFailures = 0;
-    conn.loginShellRetryAt = undefined;
+    conn.identityFailures = 0;
+    conn.identityRetryAt = undefined;
   }
 
   /**
@@ -228,7 +378,7 @@ export const withExec = (Base) => class extends Base {
     return this.claimTerminal(conn, anonymous[0], ownerSessionId);
   }
 
-  async execOnConnection(connectionId, command, timeoutMs = 30000, approvalToken, ownerSessionId) {
+  async execOnConnection(connectionId, command, timeoutMs = 30000, approvalToken, ownerSessionId, options = {}) {
     const policy = this.resolveExecPolicy(connectionId, ownerSessionId);
     const decision = assessShellCommand(command, policy);
     let trashScript = null;
@@ -259,7 +409,7 @@ export const withExec = (Base) => class extends Base {
       if (trashScript) {
         // Approved simple delete: the reversible trash move is what actually
         // runs on the exec channel; the agent sees its output like any exec.
-        return await this.runPreparedExec(connectionId, trashScript, command, true, timeoutMs, ownerSessionId);
+        return await this.runPreparedExec(connectionId, trashScript, command, true, timeoutMs, ownerSessionId, options);
       }
       // Approved non-trash command: fall through and run it as written.
     }
@@ -275,7 +425,7 @@ export const withExec = (Base) => class extends Base {
     if (conn !== void 0 && conn.execStalled && !posixLoginShell(conn.loginShell)) {
       return this.cliExecOnConnection(conn, command, timeoutMs, ownerSessionId);
     }
-    const result = await this.runPreparedExec(connectionId, command, command, false, timeoutMs, ownerSessionId);
+    const result = await this.runPreparedExec(connectionId, command, command, false, timeoutMs, ownerSessionId, options);
     if (conn && result.ok && !result.value.timedOut) this.markExecChannelHealthy(conn);
     return result;
   }
@@ -417,7 +567,7 @@ export const withExec = (Base) => class extends Base {
     }
   }
 
-  async runPreparedExec(connectionId, prepared, displayCommand, trashRun, timeoutMs = 30000, ownerSessionId) {
+  async runPreparedExec(connectionId, prepared, displayCommand, trashRun, timeoutMs = 30000, ownerSessionId, options = {}) {
     const conn = this.connections.get(connectionId);
     if (conn === void 0) return { ok: false, error: fail("no-connection", `connection "${connectionId}" does not exist`) };
     if (!(await this.ensureAlive(conn))) {
@@ -431,7 +581,12 @@ export const withExec = (Base) => class extends Base {
     // one shell" no longer exists, so the prologue targets the learned tty.
     const ownerSession = this.ownerTerminalFor(connectionId, ownerSessionId);
     const shell = await this.resolveLoginShell(conn);
-    const sent = posixLoginShell(shell) ? buildCwdAwareCommand(prepared, { tty: ownerSession?.tty ?? null, pid: censusPidFor(conn, ownerSession?.tty) }) : prepared;
+    // `login: true` opts into the profile environment the panel terminal has
+    // (pyenv, conda, modules, ~/.local/bin). Off by default: sourcing a profile
+    // can print banners into stdout and costs a shell startup per command.
+    const loginShellApplied = options.login === true && posixLoginShell(shell);
+    const body = loginShellApplied ? buildLoginShellCommand(shell, prepared) : prepared;
+    const sent = posixLoginShell(shell) ? buildCwdAwareCommand(body, { tty: ownerSession?.tty ?? null, pid: censusPidFor(conn, ownerSession?.tty) }) : body;
     const commandId = randomUUID();
     const startedAt = new Date().toISOString();
     const startedAtMs = Date.now();
@@ -450,6 +605,12 @@ export const withExec = (Base) => class extends Base {
       return { ok: false, error: fail("exec-outcome-unknown", t("SSH 在收到命令结果前断开。执行结果未知，请检查远端状态后再决定是否重试。")) };
     }
     const { cwd, stdout: execStdout } = extractExecCwd(state.stdout);
+    // Where the command actually ran. When the /proc resolver cannot name the
+    // panel terminal's directory, the exec channel still starts in the login
+    // home — so report that instead of "unknown": the answer is exact, and a
+    // relative path in the output finally has its context above it.
+    const reportedCwd = cwd ?? conn.identity?.startDir ?? null;
+    const cwdSource = cwd !== null ? "terminal" : reportedCwd !== null ? "login-home" : "unknown";
     let stdout = execStdout;
     let trashEvents = null;
     if (trashRun) {
@@ -475,7 +636,7 @@ export const withExec = (Base) => class extends Base {
     const display = normalizeTerminalEol(`${warning ? `${warning}\n` : ""}$ ${displayCommand}\n${stdout}${stderr.length > 0 ? stderr : ""}`)
  .replace(/(?:\r\n)+$/, "");
     if (ownerSession !== void 0 && ownerSession.exited === null && ownerSession.stream !== null) {
-      const prompt = ownerSession.lastPrompt ?? this.fallbackPrompt(conn);
+      const prompt = ownerSession.lastPrompt ?? this.fallbackPrompt(conn, reportedCwd);
       // exec() is a separate non-interactive SSH channel. It never makes
       // the PTY shell emit a prompt, so restore the last real prompt here.
       this.appendSessionOutput(ownerSession, `${display}\r\n${prompt}`, { observePrompt: false });
@@ -484,7 +645,9 @@ export const withExec = (Base) => class extends Base {
       exitCode: state.exitCode,
       stdout,
       stderr,
-      cwd,
+      cwd: reportedCwd,
+      cwdSource,
+      loginShellApplied,
       display,
       commandId,
       startedAt,

@@ -328,7 +328,7 @@ export const withAgentActions = (Base) => class extends Base {
   async executeCommand(request) {
     const selected = this.resolveConnection(request.connectionId, request.sessionId);
     if (!selected.ok) return selected;
-    const result = await this.execOnConnection(selected.connectionId, request.command, request.timeoutMs, request.approvalToken, request.sessionId);
+    const result = await this.execOnConnection(selected.connectionId, request.command, request.timeoutMs, request.approvalToken, request.sessionId, { login: request.login === true });
     if (result.blocked) {
       return {
         ok: true,
@@ -341,7 +341,7 @@ export const withAgentActions = (Base) => class extends Base {
       };
     }
     if (!result.ok) return result;
-    const { exitCode, stdout, stderr, cwd, commandId, startedAt, finishedAt, durationMs, truncated, timedOut, trashed } = result.value;
+    const { exitCode, stdout, stderr, cwd, cwdSource, loginShellApplied, commandId, startedAt, finishedAt, durationMs, truncated, timedOut, trashed } = result.value;
     const safeStdout = redactForModel(stdout);
     const safeStderr = redactForModel(stderr);
     const value = {
@@ -351,6 +351,10 @@ export const withAgentActions = (Base) => class extends Base {
       stdout: safeStdout.text,
       stderr: safeStderr.text,
       cwd,
+      // Always a real answer, so a caller never has to distinguish "absent"
+      // from "unknown": the terminal's directory, the login home, or nothing.
+      cwdSource: cwdSource ?? (cwd ? "terminal" : "unknown"),
+      loginShellApplied: loginShellApplied === true,
       commandId,
       startedAt,
       finishedAt,

@@ -44,6 +44,16 @@ try {
   assert.ok(parsed.cwd.endsWith("working dir 'quoted' "), 'preserve whitespace and quotes');
   assert.equal(parsed.stdout,parsed.cwd+'\n','actual directory matches metadata');
 
+  // A plain `pwd` in the command must print the real directory too. The
+  // resolver enters the shell's directory through /proc/<pid>/cwd, and bash
+  // trusts any $PWD that resolves to the same inode — so before the re-entry
+  // this printed the synthetic /proc path while the kernel cwd was correct.
+  const logical = run('pwd');
+  assert.equal(logical.status, 0, logical.stderr);
+  const logicalParsed = extractExecCwd(logical.stdout);
+  assert.equal(logicalParsed.stdout.replace(/\n$/, ''), logicalParsed.cwd, 'a plain pwd names the directory');
+  assert.doesNotMatch(logicalParsed.stdout, /\/proc\//, 'never the proc symlink the resolver walked through');
+
   // Vendor login-shell launchers. UGREEN NAS runs `exec "$SHELL" -` from
   // sshd ForceCommand, so argv is `bash -`; stock shells may use `--` or `-s`.
   // All of these are interactive prompts and must resolve normally.

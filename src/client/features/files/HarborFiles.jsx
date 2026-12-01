@@ -82,7 +82,7 @@ export function HarborFiles({ api, connection, connectionId, active = true, onCd
   const copy = useCopy();
 
   const {
-    cwd, homePath, entries, selected, setSelected, listError, transferMode, setTransferMode, scpReason, setScpReason,
+    cwd, entries, selected, setSelected, listError, transferMode, setTransferMode, scpReason, setScpReason,
     load, start, retryList, goUp, openEntry
   } = useFileList({ api, connectionId, initialPath: initialPathRef.current, cwdRef, setBusy, setError });
   const { searchOpen, setSearchOpen, searchQuery, setSearchQuery, searchState, runSearch, cancelSearch } = useFileSearch({ api, connectionId, cwd });
@@ -256,7 +256,6 @@ export function HarborFiles({ api, connection, connectionId, active = true, onCd
     <div className="hb-files">
       <FileToolbar
         cwd={cwd}
-        homePath={homePath}
         ready={ready}
         busy={busy}
         favorites={favorites}

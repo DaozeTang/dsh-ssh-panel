@@ -24,6 +24,36 @@ const OSC = /\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)?/y;
 // Two-character escapes (charset selection, ESC =, ESC >) and ESC ( B.
 const SHORT_ESCAPE = /\u001b[@-Z\\-_]|\u001b\([0-9A-Za-z]/y;
 
+/**
+ * The working directory a shell announced through OSC 7 (a file:// URL) or
+ * OSC 3008 (fish/kitty shell integration).
+ *
+ * Most servers never emit either, so this is a best-effort second source; on
+ * macOS and the BSDs, where the /proc resolver cannot run at all, it is the
+ * only way to learn where the interactive shell actually is. The LAST marker
+ * in a chunk wins: it describes the most recent prompt.
+ *
+ * @param {string} text - one chunk of raw terminal output.
+ * @returns {string|null} the announced absolute path, or null.
+ */
+export function extractOscCwd(text) {
+  if (typeof text !== "string" || !text.includes("\u001b]")) return null;
+  const pattern = new RegExp(
+    "\u001b\\](?:7;file://[^/]*([^\u0007\u001b]*)|3008;[^\u0007\u001b]*?cwd=([^\u0007\u001b;]*))(?:\u0007|\u001b\\\\)",
+    "g"
+  );
+  let cwd = null;
+  let match;
+  while ((match = pattern.exec(text)) !== null) {
+    const raw = match[1] ?? match[2] ?? "";
+    if (raw === "") continue;
+    let decoded = raw;
+    try { decoded = decodeURIComponent(raw); } catch { /* keep the raw answer */ }
+    if (decoded.startsWith("/")) cwd = decoded;
+  }
+  return cwd;
+}
+
 /** One line buffer with a cursor, matching how a terminal line behaves. */
 class LineBuffer {
   constructor() {

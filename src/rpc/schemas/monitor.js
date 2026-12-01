@@ -18,6 +18,10 @@ const statPercent = z.number().min(0).max(100).nullable();
 
 const systemStatsHostSchema = z.object({
   hostname: z.string().optional(),
+  // Optional on purpose: a host half that predates the user/home probe still
+  // answers a valid sample, the panel just has no login line to show.
+  user: z.string().optional(),
+  home: z.string().optional(),
   os: z.string().optional(),
   kernel: z.string().optional(),
   arch: z.string().optional(),

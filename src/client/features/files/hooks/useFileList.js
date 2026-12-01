@@ -20,9 +20,6 @@ export function useFileList({ api, connectionId, initialPath, cwdRef, setBusy, s
   // operator did not ask for, and a click on it during the home lookup would
   // race the opening load for the pane's final cwd.
   const [cwd, setCwd] = useState("");
-  // The login home as the server reported it. Display only: every path the pane
-  // passes around stays absolute.
-  const [homePath, setHomePath] = useState(null);
   const [entries, setEntries] = useState(null);
   const [listError, setListError] = useState(null);
   const [selected, setSelected] = useState(null);
@@ -86,9 +83,12 @@ export function useFileList({ api, connectionId, initialPath, cwdRef, setBusy, s
   /**
    * The login home, or null when this host cannot tell.
    *
-   * The pane cannot ask for "~": SFTP has no shell expansion, so the host
-   * resolves `realpath(".")` and answers with an absolute path. An older host
-   * has no `sftpHome` at all, and the pane then opens at "/" as it always did.
+   * Only `start` consumes it, to decide which directory the pane opens in: the
+   * path bar renders the absolute segments it lands on, so nothing here is a
+   * label. The pane cannot ask for "~" either way — SFTP has no shell
+   * expansion, so the host resolves `realpath(".")` and answers with an
+   * absolute path. An older host has no `sftpHome` at all, and the pane then
+   * opens at "/" as it always did.
    */
   const resolveHome = async () => {
     if (typeof api.sftpHome !== "function") return null;
@@ -106,7 +106,6 @@ export function useFileList({ api, connectionId, initialPath, cwdRef, setBusy, s
     let home = null;
     try {
       home = await resolveHome();
-      setHomePath(home);
     } catch (error) {
       // A subsystem that cannot open is the SCP pane's case — but only when
       // there is no explicit target to open instead; that one reports its own
@@ -131,7 +130,7 @@ export function useFileList({ api, connectionId, initialPath, cwdRef, setBusy, s
   };
 
   return {
-    cwd, homePath, entries, selected, setSelected, listError, transferMode, setTransferMode, scpReason, setScpReason,
+    cwd, entries, selected, setSelected, listError, transferMode, setTransferMode, scpReason, setScpReason,
     load, start, retryList, goUp, openEntry
   };
 }

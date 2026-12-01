@@ -166,10 +166,10 @@ export function registerSftpTools(ctx, service) {
 
   ctx.tools.register(defineTool({
     name: "sftp_list",
-    description: "List the entries of a remote directory over SFTP on a connected server (the one open in the right-side SSH terminal unless connection_id is given). In a remote workspace a relative path resolves under the bound remote root. Returns file/directory entries with sizes and mtimes.",
+    description: "List the entries of a remote directory over SFTP on a connected server (the one open in the right-side SSH terminal unless connection_id is given). Omit path to list the login home; \"~\" and \"~/sub\" are expanded by the host from the server's own realpath(\".\") answer. In a remote workspace a relative path resolves under the bound remote root. Returns file/directory entries with sizes and mtimes.",
     parameters: {
       connection_id: { type: "string", description: "Connection id from ssh_connect; omit to use the current server (or the remote workspace's bound server)." },
-      path: { type: "string", required: true, description: "Remote directory path, e.g. /etc or /var/log. Relative values resolve under the remote workspace root." }
+      path: { type: "string", description: "Remote directory path, e.g. /etc or /var/log. Omit (or pass \"~\") to list the login home; \"~/sub\" is the server's own home answer, never a guessed /home/<user>. Inside a remote workspace a relative value resolves under the bound root, and a tilde is refused." }
     },
     output: {
       schema: {
@@ -193,7 +193,10 @@ export function registerSftpTools(ctx, service) {
       }
     },
     async execute(args, exec) {
-      const target = await resolveTarget(exec, args.connection_id, args.path);
+      // Omitted path means "the login home" — spelled as a tilde so the one
+      // expansion rule in the host answers it, instead of a second guess here.
+      const path = typeof args.path === "string" && args.path.trim() !== "" ? args.path : "~";
+      const target = await resolveTarget(exec, args.connection_id, path);
       const result = await service.sftpList({ connectionId: target.connectionId, path: target.path });
       if (!result.ok) throw new Error(`sftp_list failed: ${result.error.message}`);
       return result.value;
@@ -205,7 +208,7 @@ export function registerSftpTools(ctx, service) {
     description: "Read a remote file over SFTP. The data field is base64-encoded file content; decode it to text when inspecting text files. Useful for config files, logs, or small artifacts on a connected server. Omit connection_id for the current server.",
     parameters: {
       connection_id: { type: "string", description: "Connection id from ssh_connect; omit to use the current server." },
-      path: { type: "string", required: true, description: "Remote file path. A relative path resolves under the remote workspace root." },
+      path: { type: "string", required: true, description: "Remote file path. \"~\" and \"~/sub\" expand to the server's login home; without a bound remote workspace a relative path resolves against that home, inside one it resolves under the bound root." },
       max_bytes: { type: "integer", description: "Maximum bytes to read, defaults to 4 MiB (capped at 4 MiB)." }
     },
     output: {

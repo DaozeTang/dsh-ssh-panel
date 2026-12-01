@@ -1,6 +1,6 @@
 {
   "name": "dsh-harbor",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "description": "Drive remote servers from the conversation: interactive terminal, remote files, port forwarding, snippets and session logs.",
   "icon": "./icon.svg",
   "license": "MIT",

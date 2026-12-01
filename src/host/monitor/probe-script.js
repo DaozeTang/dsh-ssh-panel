@@ -51,6 +51,12 @@ const META = [
   "printf \"kernel=%s\\n\" \"$(uname -r 2>/dev/null)\"",
   "printf \"arch=%s\\n\" \"$(uname -m 2>/dev/null)\"",
   "printf \"host=%s\\n\" \"$(uname -n 2>/dev/null)\"",
+  // WHO the session is, next to WHERE it is. id -un resolves the effective
+  // login name (the passwd name, not the numeric uid), and HOME is the same
+  // account's home as the exec channel sees it. Both print empty when the
+  // shell cannot answer, and an empty value is dropped by the parser.
+  "printf \"user=%s\\n\" \"$(id -un 2>/dev/null)\"",
+  "printf \"home=%s\\n\" \"$HOME\"",
   "printf \"os=%s\\n\" \"$(grep \"^PRETTY_NAME=\" /etc/os-release 2>/dev/null | head -n 1 | cut -d= -f2-)\"",
   "printf \"model=%s\\n\" \"$(grep -m1 \"^model name\" /proc/cpuinfo 2>/dev/null | cut -d: -f2-)\"",
   "printf \"cores=%s\\n\" \"$(getconf _NPROCESSORS_ONLN 2>/dev/null)\""
