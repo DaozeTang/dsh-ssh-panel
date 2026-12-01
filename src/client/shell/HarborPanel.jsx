@@ -595,7 +595,7 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
                   connectionId={active.connectionId}
                   active={view === "files"}
                   onCd={cdFromFiles}
-                  initialPath={ui.projectTarget?.connectionId === active.connectionId ? ui.projectTarget.path : "/"}
+                  initialPath={ui.projectTarget?.connectionId === active.connectionId ? ui.projectTarget.path : undefined}
                 />
               </PaneBoundary>
             </div>

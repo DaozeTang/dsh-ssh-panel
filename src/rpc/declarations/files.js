@@ -6,6 +6,8 @@
 export const FILES_TYPES = [
   { name: "SftpListRequest", declaration: "export interface SftpListRequest { readonly connectionId?: string; readonly path?: string; }" },
   { name: "SftpListResult", declaration: "export type SftpListResult = SshResult<{ path: string; entries: SftpEntry[] }>;" },
+  { name: "SftpHomeRequest", declaration: "export interface SftpHomeRequest { readonly connectionId?: string; }" },
+  { name: "SftpHomeResult", declaration: "export type SftpHomeResult = SshResult<{ path: string }>;" },
   { name: "SftpStatRequest", declaration: "export interface SftpStatRequest { readonly connectionId?: string; readonly path: string; }" },
   { name: "SftpStatResult", declaration: "export type SftpStatResult = SshResult<SftpStat>;" },
   { name: "SftpReadRequest", declaration: "export interface SftpReadRequest { readonly connectionId?: string; readonly path: string; readonly maxBytes?: number; }" },

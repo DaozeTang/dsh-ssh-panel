@@ -47,7 +47,7 @@ Reaching a remote machine usually takes three windows: a terminal, an SFTP clien
 - Host fingerprints are TOFU, recorded per key algorithm: the first sighting of each algorithm is stored and a later change to that algorithm is rejected (a server adding another key type is not a change). `accept-new` / `verify` / `off`.
 
 ### Files
-- SFTP browsing, uploads (drag and drop, directory merge), streamed downloads, rename, deletion confirmed in the panel (agent deletes through `ssh_exec` / `sftp_delete` go through recoverable remote trash), and a text editor that verifies the original content before saving and never leaves a backup file on the remote host.
+- SFTP browsing (opening at the login home), uploads (drag and drop, directory merge), streamed downloads, rename, deletion confirmed in the panel (agent deletes through `ssh_exec` / `sftp_delete` go through recoverable remote trash), and a text editor that verifies the original content before saving and never leaves a backup file on the remote host.
 - Remote search of the current directory, favourite paths, cancellable transfers that leave the target file intact when they fail, "open this directory in the terminal" to put the terminal on the same cwd, and "copy full path" in the row menu to put the entry's absolute remote path on the clipboard.
 
 ### Port forwarding

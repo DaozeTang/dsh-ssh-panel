@@ -46,6 +46,17 @@ try {
   service.resolveConnection = () => ({ ok: true, connection });
   service.requireSftp = async () => ({ ok: true, sftp });
   service.ctx = { logger: { warn() {} } };
+  // The file pane opens here: over a real SFTP session the login home is the
+  // server's realpath(".") — this sandbox reports its root as "/" — and the
+  // directory it names is the one the pane will list.
+  {
+    const home = await service.sftpHome({ connectionId: "local-ssh" });
+    assert.equal(home.ok, true, home.error?.message);
+    assert.equal(home.value.path, "/", "the sandbox reports its root as the login home");
+    const listing = await service.sftpList({ connectionId: "local-ssh", path: home.value.path });
+    assert.equal(listing.ok, true, listing.error?.message);
+    assert.ok(listing.value.entries.some((entry) => entry.name === "seed.txt"), "the resolved home lists the seeded file");
+  }
   // The production route is registered with auth: "required"; the DSH
   // WebServer admits a request before it calls the handler. This direct
   // harness therefore calls the handler as an already-admitted request.

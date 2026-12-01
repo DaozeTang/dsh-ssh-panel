@@ -16,6 +16,16 @@ const sftpAttributesSchema = z.object({
 
 const sftpEntrySchema = z.object({ name: z.string(), ...sftpAttributesSchema.shape });
 
+// The file pane opens at the login home; SFTP has no "~", so the host asks the
+// server (`realpath(".")`) and the client navigates to the absolute answer.
+export const sftpHomeRequestSchema = z.object({
+  connectionId: z.string().optional()
+});
+
+export const sftpHomeResultSchema = resultSchema(
+  z.object({ path: z.string().min(1) })
+);
+
 export const sftpListRequestSchema = z.object({
   connectionId: z.string().optional(),
   path: z.string().optional()

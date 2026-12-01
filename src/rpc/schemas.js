@@ -89,6 +89,8 @@ export {
   sftpDeleteResultSchema,
   sftpEditorSaveRequestSchema,
   sftpEditorSaveResultSchema,
+  sftpHomeRequestSchema,
+  sftpHomeResultSchema,
   sftpListRequestSchema,
   sftpListResultSchema,
   sftpMkdirRequestSchema,

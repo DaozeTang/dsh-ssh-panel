@@ -301,6 +301,11 @@ export class HarborApi {
 
   // ── SFTP ───────────────────────────────────────────────────────────────────
 
+  /** The login home as the server reports it (SFTP has no "~"). */
+  sftpHome(connectionId) {
+    return this.call("sftpHome", { connectionId });
+  }
+
   sftpList(connectionId, path) {
     return this.call("sftpList", { connectionId, path });
   }

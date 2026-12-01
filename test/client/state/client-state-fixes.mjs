@@ -80,7 +80,10 @@ const read = (path) => readFile(new URL(`../../../${path}`, import.meta.url), "u
   const files = await read("src/client/features/files/HarborFiles.jsx");
   const scpPane = await read("src/client/features/files/scp-pane.jsx");
   assert.match(files, /const retrySftp = \(\) => \{/, "HarborFiles.jsx: the SCP notice offers a retry");
-  assert.match(files, /setTransferMode\("sftp"\);\s*setScpReason\(""\);\s*void load\("\/"\);/, "HarborFiles.jsx: the retry leaves SCP mode and reloads");
+  // The retry re-runs the opening sequence (which resolves the login home),
+  // instead of reloading a fixed "/" — the home lookup is exactly what may have
+  // failed while the transport was reconnecting.
+  assert.match(files, /setTransferMode\("sftp"\);\s*setScpReason\(""\);[\s\S]{0,200}?void start\(\);/, "HarborFiles.jsx: the retry leaves SCP mode and re-runs the opening sequence");
   assert.match(scpPane, /onClick=\{retrySftp\}/, "scp-pane.jsx: the retry is wired to the notice");
 }
 

@@ -118,10 +118,11 @@ assert.equal(MAX_EDITABLE_BYTES, 10 * 1024 * 1024);
   const editorHook = await readFile(new URL("../../../../src/client/features/files/hooks/useEditor.js", import.meta.url), "utf8");
   const rowMenu = await readFile(new URL("../../../../src/client/features/files/file-row-menu.jsx", import.meta.url), "utf8");
   const toolbar = await readFile(new URL("../../../../src/client/features/files/file-toolbar.jsx", import.meta.url), "utf8");
+  const listHook = await readFile(new URL("../../../../src/client/features/files/hooks/useFileList.js", import.meta.url), "utf8");
   const checks = [
     [/from "\.\/file-editor\.js"/, "the editor policy module is imported", files],
     [/from "\.\/sftp-favorites\.js"/, "the favorites module is imported", files],
-    [/onDragOver=\{.*setDragActive\(true\)/, "dragging over the list highlights the drop zone", files],
+    [/onDragOver=\{[\s\S]{0,120}setDragActive\(true\)/, "dragging over the list highlights the drop zone", files],
     [/onDrop=\{[\s\S]{0,260}upload\(files\)/, "dropping files uploads them through the existing path", files],
     [/visibleEntries = entries === null \? null : filterEntries\(entries, filter\)/, "the filter narrows the rendered listing", files],
     [/openEditor\(entry\)/, "file rows offer the editor", rowMenu],
@@ -135,7 +136,10 @@ assert.equal(MAX_EDITABLE_BYTES, 10 * 1024 * 1024);
     [/toggleFavorite\(favorites, cwd\)/, "the star pins the current directory", files],
     [/writeFavorites\(globalThis\.localStorage, favoritesStorageKey, next\)/, "favorites persist per server key", files],
     [/readFavorites\(globalThis\.localStorage, favoritesStorageKey\)/, "favorites load from the connection's stable key", files],
-    [/favorites\.map\(\(path\) => \(/, "pinned paths render as chips", toolbar]
+    [/favorites\.map\(\(path\) => \(/, "pinned paths render as chips", toolbar],
+    [/api\.sftpHome\(connectionId\)/, "the pane asks the host for the login home", listHook],
+    [/firstAttemptRef\.current && err\?\.code === "sftp-failed"/, "the SCP fallback is keyed on the first listing, not on the path being /", listHook],
+    [/crumbsOf\(cwd, homePath\)/, "the path bar shows the login home as ~", toolbar]
   ];
   for (const [pattern, label, source] of checks) {
     assert.match(source, pattern, `file browser: ${label}`);
@@ -148,6 +152,11 @@ assert.equal(MAX_EDITABLE_BYTES, 10 * 1024 * 1024);
     panel,
     /<HarborFiles\s+key=\{active\.connectionId\}/,
     "HarborPanel.jsx: the file pane is remounted per connection, so listing/selection state cannot leak across servers"
+  );
+  assert.match(
+    panel,
+    /ui\.projectTarget\.path : undefined/,
+    "HarborPanel.jsx: with no project target the pane resolves its own start directory instead of being handed /"
   );
 }
 
@@ -243,3 +252,109 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
     else delete globalThis.navigator;
   }
 }
+
+
+// ── the pane opens at the server's login home ───────────────────────────────
+// The start directory is no longer a prop: SFTP has no "~", so the pane asks the
+// host for realpath(".") and navigates to that absolute path. Each of the cases
+// below ends somewhere different — resolved, refused, subsystem dead, explicit
+// project target, older host — and all five are load-bearing.
+{
+  const temp = mkdtempSync(join(process.cwd(), "node_modules", ".sftp-home-test-"));
+  const dom = new JSDOM('<div id="root"></div>', { url: "http://localhost/" });
+  const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true });
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  let mounted = null;
+  const unmount = async () => {
+    if (mounted === null) return;
+    const current = mounted;
+    mounted = null;
+    await act(async () => current.root.unmount());
+    current.container.remove();
+  };
+  try {
+    const bundle = join(temp, "files.cjs");
+    await build({ entryPoints: ["src/client/features/files/HarborFiles.jsx"], outfile: bundle, bundle: true, platform: "node", format: "cjs", external: ["react"], logLevel: "silent" });
+    const { HarborFiles } = createRequire(import.meta.url)(bundle);
+    const { createRoot } = await import("react-dom/client");
+    const mount = async (api, props = {}) => {
+      const container = document.createElement("div");
+      document.body.appendChild(container);
+      const root = createRoot(container);
+      mounted = { root, container };
+      await act(async () => {
+        root.render(React.createElement(HarborFiles, { api, connectionId: "test", ...props }));
+      });
+    };
+    const listing = (paths) => ({
+      sftpList: async (_id, path) => { paths.push(path); return { path, entries: [] }; }
+    });
+    const crumbs = () => [...document.querySelectorAll(".hb-crumb")];
+
+    // 1) the server answers: open the home, and show it as ~
+    {
+      const paths = [];
+      await mount({ ...listing(paths), sftpHome: async () => ({ path: "/home/ops" }) });
+      assert.deepEqual(paths, ["/home/ops"], "the first listing is the login home, not /");
+      assert.deepEqual(crumbs().map((crumb) => crumb.textContent.trim()), ["/", "home", "~"], "the home directory is the ~ crumb");
+      assert.equal(crumbs().at(-1).getAttribute("title"), "/home/ops", "the crumb still carries the absolute path");
+      await unmount();
+    }
+
+    // 2) the server will not answer: keep the old "/" start instead of nothing
+    {
+      const paths = [];
+      const refused = Object.assign(new Error("no home"), { code: "sftp-home-failed" });
+      await mount({ ...listing(paths), sftpHome: async () => { throw refused; } });
+      assert.deepEqual(paths, ["/"], "a server without a home answer still opens /");
+      await unmount();
+    }
+
+    // 3) the subsystem cannot open: the SCP pane, and no listing at all
+    {
+      const paths = [];
+      const dead = Object.assign(new Error("could not open SFTP subsystem"), { code: "sftp-failed" });
+      await mount({ ...listing(paths), sftpHome: async () => { throw dead; } });
+      assert.deepEqual(paths, [], "a dead subsystem never lists");
+      assert.match(document.body.textContent, /SCP 兼容模式/, "the pane downgrades to the SCP fallback");
+      await unmount();
+    }
+
+    // 4) an explicit project target wins, but the home is still resolved so the
+    //    path bar can mark it when the target lives inside it
+    {
+      const paths = [];
+      let homes = 0;
+      await mount({
+        ...listing(paths),
+        sftpHome: async () => { homes += 1; return { path: "/home/ops" }; }
+      }, { initialPath: "/home/ops/app" });
+      assert.deepEqual(paths, ["/home/ops/app"], "an explicit target is opened, not the home");
+      assert.equal(homes, 1, "the home is resolved anyway for the ~ crumb");
+      assert.deepEqual(crumbs().map((crumb) => crumb.textContent.trim()), ["/", "home", "~", "app"]);
+      await unmount();
+    }
+
+    // 5) an older host without sftpHome keeps working exactly as before
+    {
+      const paths = [];
+      await mount(listing(paths));
+      assert.deepEqual(paths, ["/"], "no sftpHome on the host means the old / start");
+      await unmount();
+    }
+  } finally {
+    await unmount().catch(() => {});
+    dom.window.close();
+    rmSync(temp, { recursive: true, force: true });
+    delete globalThis.window;
+    delete globalThis.document;
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+    if (previousNavigator) Object.defineProperty(globalThis, "navigator", previousNavigator);
+    else delete globalThis.navigator;
+  }
+}
+
+console.log("sftp files ui: the pane opens at the login home in all five cases");

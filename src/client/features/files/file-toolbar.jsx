@@ -13,7 +13,7 @@ import { t } from "../../../i18n/core.js";
 const { Fragment, useRef } = React;
 
 export function FileToolbar({
-  cwd, busy, favorites, favoritesStorageKey, isFavorite,
+  cwd, homePath, ready, busy, favorites, favoritesStorageKey, isFavorite,
   onGoUp, onNavigate, onUnpin, onPinCurrent,
   canResumeDownloads, moreOpen, onMoreOpenChange, persistDownloads, onTogglePersistDownloads,
   uploading, onChooseFiles, onChooseFolder, onCreateDirectory, onRefresh,
@@ -25,9 +25,9 @@ export function FileToolbar({
   return (
     <Fragment>
       <div className="hb-files__bar">
-        <IconButton icon="chevron-up-outline" size="sm" label={t("上级目录")} onClick={onGoUp} disabled={cwd === "/"} />
+        <IconButton icon="chevron-up-outline" size="sm" label={t("上级目录")} onClick={onGoUp} disabled={cwd === "" || cwd === "/"} />
         <div className="hb-crumbs" title={cwd} aria-label={t("当前远程路径")}>
-          {crumbsOf(cwd).map((crumb, index) => (
+          {crumbsOf(cwd, homePath).map((crumb, index) => (
             <Fragment key={crumb.path}>
               {index > 0 && <Icon name="chevron-right-outline" size={12} className="hb-files__sep" />}
               <button
@@ -91,18 +91,19 @@ export function FileToolbar({
       <div className="hb-files__bar hb-files__bar--actions">
         {/* A batch keeps running after this pane remounts, so the buttons must
             report that state instead of silently ignoring the click. */}
-        <Button variant="primary" size="sm" icon="upload-outline" disabled={uploading} onClick={onChooseFiles}>{t("上传")}</Button>
-        <Button variant="secondary" size="sm" icon="folder-open-outline" disabled={uploading} title={t("上传目录并合并已有目录")} onClick={onChooseFolder}>
+        <Button variant="primary" size="sm" icon="upload-outline" disabled={uploading || !ready} onClick={onChooseFiles}>{t("上传")}</Button>
+        <Button variant="secondary" size="sm" icon="folder-open-outline" disabled={uploading || !ready} title={t("上传目录并合并已有目录")} onClick={onChooseFolder}>
           {t("上传目录")}
         </Button>
-        <IconButton icon="plus-outline" size="sm" label={t("新建目录")} onClick={onCreateDirectory} />
-        <IconButton icon="refresh-outline" size="sm" label={t("刷新")} onClick={onRefresh} disabled={busy} />
+        <IconButton icon="plus-outline" size="sm" label={t("新建目录")} onClick={onCreateDirectory} disabled={!ready} />
+        <IconButton icon="refresh-outline" size="sm" label={t("刷新")} onClick={onRefresh} disabled={busy || !ready} />
         <IconButton
           icon="search-outline"
           size="sm"
           active={searchOpen}
           label={t("递归搜索文件名")}
           onClick={onToggleSearch}
+          disabled={!ready}
         />
         <TextInput
           size="sm"
@@ -112,6 +113,7 @@ export function FileToolbar({
           placeholder={t("过滤")}
           title={t("按名称过滤当前目录")}
           aria-label={t("按名称过滤当前目录")}
+          disabled={!ready}
         />
         <input
           ref={fileInputRef}

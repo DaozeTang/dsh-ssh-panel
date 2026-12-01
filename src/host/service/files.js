@@ -93,6 +93,54 @@ export const withFiles = (Base) => class extends Base {
     }
   }
 
+  /**
+   * `realpath(".")` — the server's own answer for the login home directory.
+   *
+   * SFTP speaks absolute paths only and has no shell expansion, so "~" is not a
+   * path the protocol understands: `readdir("~")` fails outright, and
+   * `readdir(".")` succeeds but answers with the literal `"."`, which no
+   * caller can join, crumb or compare. The session's working directory is the
+   * login home (sshd chdirs there before starting the subsystem), so resolving
+   * `"."` is the only trustworthy source — it also stays correct behind a
+   * ChrootDirectory, where `$HOME` would name a path outside the chroot.
+   *
+   * Returns the raw server answer; callers validate it (POSIX vs drive paths).
+   */
+  async sftpHomePath(sftp) {
+    return this.sftpDeadline(this.sftpCall(sftp, (cb) => sftp.sftp.realpath(".", cb)));
+  }
+
+  /**
+   * Resolve the directory the file pane opens at.
+   *
+   * "/" is a directory the operator can read but almost never wants, and every
+   * session had to start there and click down. Only an absolute POSIX path is
+   * accepted: the pane's breadcrumb, "up" and join math are POSIX, so a
+   * relative or drive-absolute answer (Windows OpenSSH) would render a tree
+   * rooted at a path that does not exist. Refusing lets the client fall back to
+   * "/" — exactly the old behaviour — instead of opening somewhere broken.
+   */
+  async sftpHome(request) {
+    const selected = this.resolveConnection(request.connectionId);
+    if (!selected.ok) return selected;
+    const sftp = await this.requireSftp(selected.connection);
+    if (!sftp.ok) return sftp;
+    try {
+      const home = await this.sftpHomePath(sftp);
+      if (typeof home !== "string" || !home.startsWith("/")) {
+        throw new Error(typeof home === "string" && home !== ""
+          ? `home directory is not an absolute POSIX path: ${home}`
+          : "the server did not report a home directory");
+      }
+      // A trailing slash would make the pane's crumb comparison and the client's
+      // home label disagree ("/home/ops/" is the same directory as "/home/ops").
+      const normalized = home === "/" ? home : home.replace(/\/+$/, "");
+      return { ok: true, value: { path: normalized } };
+    } catch (error) {
+      return { ok: false, error: fail("sftp-home-failed", `could not resolve the login home directory: ${error.message}`) };
+    }
+  }
+
   /** List one remote directory: entries with type, size, mtime, and mode. */
   async sftpList(request) {
     const selected = this.resolveConnection(request.connectionId);
@@ -413,7 +461,7 @@ export const withFiles = (Base) => class extends Base {
     try {
       const prepared = await this.sftpDeadline(this.requireSftp(selected.connection));
       if (!prepared.ok) return prepared;
-      const home = await this.sftpDeadline(this.sftpCall(prepared, (cb) => prepared.sftp.realpath(".", cb)));
+      const home = await this.sftpHomePath(prepared);
       if (typeof home !== "string" || !(home.startsWith("/") || /^[A-Za-z]:\//.test(home))) throw new Error("SFTP home directory is not an absolute path");
       if (typeof path !== "string" || !path || /[\\\x00-\x1f\x7f]/.test(path)) throw new Error("Use an SFTP path with forward slashes and no control characters");
       const trashDir = joinRemotePath(home, ".dsh-trash");

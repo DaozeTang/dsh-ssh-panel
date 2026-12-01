@@ -49,7 +49,7 @@ const { useEffect, useRef, useState } = React;
 
 installSurfaceStyles("files", CSS);
 
-export function HarborFiles({ api, connection, connectionId, active = true, onCd, initialPath = "/" }) {
+export function HarborFiles({ api, connection, connectionId, active = true, onCd, initialPath }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState("");
@@ -61,12 +61,14 @@ export function HarborFiles({ api, connection, connectionId, active = true, onCd
   const favoritesStorageKey = favoritesKey(connection);
   // initialPath is a mount input, not a controlled value: the panel clears
   // the one-shot project target after this mount and must not navigate back.
+  // Without one the pane opens at the server's login home — "/" is a directory
+  // the operator can read but almost never wants to start in.
   const initialPathRef = useRef(initialPath);
   const connectionRef = useRef(connectionId);
   connectionRef.current = connectionId;
   // Mirror of cwd for post-operation refreshes: a mutation that finishes after
   // the user navigated elsewhere must refresh the NEW directory, not snap back.
-  const cwdRef = useRef("/");
+  const cwdRef = useRef("");
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [renaming, setRenaming] = useState(false);
@@ -80,10 +82,14 @@ export function HarborFiles({ api, connection, connectionId, active = true, onCd
   const copy = useCopy();
 
   const {
-    cwd, entries, selected, setSelected, listError, transferMode, setTransferMode, scpReason, setScpReason,
-    load, retryList, goUp, openEntry
+    cwd, homePath, entries, selected, setSelected, listError, transferMode, setTransferMode, scpReason, setScpReason,
+    load, start, retryList, goUp, openEntry
   } = useFileList({ api, connectionId, initialPath: initialPathRef.current, cwdRef, setBusy, setError });
   const { searchOpen, setSearchOpen, searchQuery, setSearchQuery, searchState, runSearch, cancelSearch } = useFileSearch({ api, connectionId, cwd });
+  // Nothing has been listed yet: every action that joins onto `cwd` would
+  // otherwise target the filesystem root, so the action row waits for the first
+  // listing instead of guessing a directory.
+  const ready = cwd !== "";
   const {
     tasks, uploading, upload, uploadConflict, conflictApplyAll, setConflictApplyAll, agentTasks,
     scpUploadFile, setScpUploadFile, scpUploadPath, setScpUploadPath, scpDownloadPath, setScpDownloadPath,
@@ -107,7 +113,7 @@ export function HarborFiles({ api, connection, connectionId, active = true, onCd
     setScpUploadFile(null);
     setScpUploadPath("");
     setScpDownloadPath("");
-    if (connectionId) load(initialPathRef.current);
+    if (connectionId) void start();
   }, [connectionId]);
 
   const doCreate = async () => {
@@ -193,7 +199,9 @@ export function HarborFiles({ api, connection, connectionId, active = true, onCd
     if (busy) return;
     setTransferMode("sftp");
     setScpReason("");
-    void load("/");
+    // Re-run the opening sequence, not a fixed "/": the home lookup is exactly
+    // what may have failed while the transport was reconnecting.
+    void start();
   };
 
   const visibleEntries = entries === null ? null : filterEntries(entries, filter);
@@ -248,6 +256,8 @@ export function HarborFiles({ api, connection, connectionId, active = true, onCd
     <div className="hb-files">
       <FileToolbar
         cwd={cwd}
+        homePath={homePath}
+        ready={ready}
         busy={busy}
         favorites={favorites}
         favoritesStorageKey={favoritesStorageKey}
@@ -265,7 +275,7 @@ export function HarborFiles({ api, connection, connectionId, active = true, onCd
         onChooseFiles={chooseFiles}
         onChooseFolder={chooseFolder}
         onCreateDirectory={() => setCreating(true)}
-        onRefresh={() => { void load(cwd); }}
+        onRefresh={() => { if (cwd !== "") void load(cwd); }}
         searchOpen={searchOpen}
         onToggleSearch={() => setSearchOpen(!searchOpen)}
         filter={filter}
@@ -308,16 +318,20 @@ export function HarborFiles({ api, connection, connectionId, active = true, onCd
 
       <div
         className="hb-filelist hb-scroll hb-files__list"
-        onDragOver={(event) => { event.preventDefault(); setDragActive(true); }}
+        onDragOver={(event) => {
+          if (!ready) return;
+          event.preventDefault();
+          setDragActive(true);
+        }}
         onDragLeave={() => setDragActive(false)}
         onDrop={(event) => {
           event.preventDefault();
           setDragActive(false);
           const files = [...(event.dataTransfer?.files ?? [])];
-          if (files.length > 0) void upload(files);
+          if (ready && files.length > 0) void upload(files);
         }}
       >
-        {dragActive && <div className="hb-files__drop">{t(`松开鼠标：上传到 ${cwd}`)}</div>}
+        {dragActive && ready && <div className="hb-files__drop">{t(`松开鼠标：上传到 ${cwd}`)}</div>}
         <FileList
           connectionId={connectionId}
           cwd={cwd}
