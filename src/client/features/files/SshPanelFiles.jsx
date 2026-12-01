@@ -52,7 +52,7 @@ installSurfaceStyles("files", CSS);
 
 export function SshPanelFiles({ api, connection, connectionId, active = true, onCd, initialPath }) {
   const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [operationBusy, setBusy] = useState(false);
   const [filter, setFilter] = useState("");
   const [favorites, setFavorites] = useState([]);
   // The stable per-server key comes from the connection this pane already
@@ -108,8 +108,9 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
     persistDownloads, setPersistDownloads, checkpoints, canResumeDownloads, download, resumeCheckpoint, discardCheckpoint
   } = useDownloads({ api, connectionId, cwd, selected, favoritesStorageKey, setBusy, setError });
   const {
-    editing, previewChanges, editorBusy, changes, openEditor, saveEditor, closeEditor, setText, togglePreview
-  } = useEditor({ api, connectionId, connectionRef, cwd, cwdRef, load, setBusy, setError });
+    editing, opening, saveError, previewChanges, editorBusy, changes, openEditor, saveEditor, closeEditor, setText, togglePreview
+  } = useEditor({ api, connectionId, cwdRef, load, setError });
+  const busy = operationBusy || opening;
 
   // Favorites are stored per server under the stable host/port/username key.
   useEffect(() => {
@@ -406,6 +407,7 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
           changes={changes}
           previewChanges={previewChanges}
           editorBusy={editorBusy}
+          saveError={saveError}
           closeEditor={closeEditor}
           onTogglePreview={togglePreview}
           onSave={saveEditor}

@@ -1,12 +1,14 @@
 import * as React from "react";
 import { useEffect, useState } from "react";
 import { Badge, Button, Checkbox, Dialog, ErrorNote, Field, Row, Select } from "../../ui/kit.jsx";
+import { hostKeyModeOptions } from "./form.js";
 import { t } from "../../../i18n/core.js";
 
 export function OpenSshImportDialog({ api, groups, profiles, onClose, onImported }) {
   const [preview, setPreview] = useState(null);
   const [selected, setSelected] = useState(new Set());
   const [group, setGroup] = useState("");
+  const [fallbackMode, setFallbackMode] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
@@ -24,7 +26,7 @@ export function OpenSshImportDialog({ api, groups, profiles, onClose, onImported
     setBusy(true);
     setError("");
     try {
-      const { imported } = await api.openSshImport({ fingerprint: preview.fingerprint, names: [...selected], groupId: group || null });
+      const { imported } = await api.openSshImport({ fingerprint: preview.fingerprint, names: [...selected], groupId: group || null, ...(fallbackMode ? { fallbackHostKeyMode: fallbackMode } : {}) });
       setResult(imported);
       await onImported();
     } catch (cause) {
@@ -35,13 +37,17 @@ export function OpenSshImportDialog({ api, groups, profiles, onClose, onImported
   };
   const aliases = new Map((preview?.entries ?? []).map((entry) => [entry.name.toLowerCase(), entry]));
   const savedByName = new Map(profiles.map((profile) => [profile.name.toLowerCase(), profile]));
+  const selectedEntries = [...selected].map((name) => aliases.get(name.toLowerCase())).filter(Boolean);
+  const needsChoice = selectedEntries.some((entry) => entry.hostKeyMode === null
+    || entry.hops.some((hop) => aliases.get(hop.toLowerCase())?.hostKeyMode === null));
   const missingHops = (entry) => entry.hops.filter((hop) => {
     const alias = hop.toLowerCase();
     const target = aliases.get(alias);
     if (!target || target.unsupported || alias === entry.name.toLowerCase()) return true;
     if (!target.existing) return !selected.has(target.name);
     const saved = savedByName.get(alias);
-    return saved?.host !== target.host || saved?.port !== target.port || saved?.username !== target.username;
+    return saved?.host !== target.host || saved?.port !== target.port || saved?.username !== target.username
+      || (target.strictHostKeyChecking && (target.hostKeyMode ?? fallbackMode) !== (saved?.hostKeyMode ?? "accept-new"));
   });
   return (
     <Dialog
@@ -53,7 +59,7 @@ export function OpenSshImportDialog({ api, groups, profiles, onClose, onImported
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>{t("关闭")}</Button>
-          {!result && <Button variant="primary" onClick={submit} busy={busy} disabled={selected.size === 0}>{t("导入")}</Button>}
+          {!result && <Button variant="primary" onClick={submit} busy={busy} disabled={selected.size === 0 || (needsChoice && !fallbackMode)}>{t("导入")}</Button>}
         </>
       }
     >
@@ -69,6 +75,10 @@ export function OpenSshImportDialog({ api, groups, profiles, onClose, onImported
               options={[{ value: "", label: t("未分组") }, ...groups.map((item) => ({ value: item.groupId, label: item.name }))]}
             />
           </Field>
+          {needsChoice && <Field label={t("为不能直接映射的 StrictHostKeyChecking 选择校验方式")}>
+            <Select value={fallbackMode} onChange={(event) => setFallbackMode(event.target.value)} disabled={busy}
+              options={[{ value: "", label: t("请选择") }, ...hostKeyModeOptions()]} />
+          </Field>}
           <div className="sp-settings-scroll sp-settings-list">
             {preview.entries.map((entry) => (
               <Row
@@ -93,6 +103,9 @@ export function OpenSshImportDialog({ api, groups, profiles, onClose, onImported
                   <>
                     <span className="sp-mono">{entry.username}@{entry.host}:{entry.port}</span>
                     {entry.hops.length > 0 && <Badge mono title={t("跳板机（ProxyJump）")}>{entry.hops.join(" → ")}</Badge>}
+                    {entry.strictHostKeyChecking && <Badge tone={entry.hostKeyMode ? undefined : "warn"}>
+                      StrictHostKeyChecking={entry.strictHostKeyChecking}{(entry.hostKeyMode || fallbackMode) && ` → ${entry.hostKeyMode ?? fallbackMode}`}
+                    </Badge>}
                     {entry.existing && <Badge>{t("已存在")}</Badge>}
                     {entry.unsupported && <Badge tone="warn">{t("配置暂不支持")} · {entry.issues.join(", ")}</Badge>}
                     {!entry.existing && !entry.unsupported && entry.authKind === "password" && <Badge tone="warn">{t("需补填密码")}</Badge>}

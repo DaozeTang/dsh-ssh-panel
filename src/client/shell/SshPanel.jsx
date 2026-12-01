@@ -11,9 +11,10 @@
  * switching chats leaves every session exactly where it was.
  */
 import * as React from "react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Badge, Button, ConfirmHost, Dot, EmptyState, ErrorNote, Icon, IconButton, Tabs, ToastHost } from "../ui/kit.jsx";
 import { TerminalAppearanceButton } from "../features/terminal-display/ui/TerminalAppearanceButton.jsx";
+import { TerminalPicker } from "../features/terminal/TerminalPicker.jsx";
 import { XtermView } from "../features/terminal/xterm-view.jsx";
 import { ConnectDialog } from "../features/connect/connect-dialog.jsx";
 import { BatchDialog } from "../features/batch/batch-dialog.jsx";
@@ -24,15 +25,15 @@ import { TunnelsPane } from "../features/tunnels/tunnels-pane.jsx";
 import { LogsPane } from "../features/logs/logs-pane.jsx";
 import { MonitorPane } from "../features/monitor/monitor-pane.jsx";
 import {
-  getSshPanelUiSnapshot, useSshPanelUi, sshPanelUiSetActiveConnection, sshPanelUiSetBusy, sshPanelUiSetConnections,
-  sshPanelUiSetError, sshPanelUiSetFeatures, sshPanelUiSetProjectTarget, sshPanelUiAnnounceAgentConnections
+  connectionListSnapshot, dismissConnectionListError, getSshPanelUiSnapshot, refreshConnections,
+  subscribeConnectionList, useSshPanelUi, sshPanelUiSetBusy, sshPanelUiSetError, sshPanelUiSetFeatures, sshPanelUiSetProjectTarget
 } from "../state/store.js";
 import {
   DEFAULT_VIEW_ID, adoptIntoView, claimPendingOpens, closeInView, forgetView, openInView,
-  paneOpenRequestsRevision, reconcileViews, resolvePaneActiveConnection, selectInView,
+  paneOpenRequestsRevision, reconcileViews, resolvePaneActiveConnection, selectInView, selectTerminalInView,
   subscribePaneSessions, visiblePaneConnections, viewSession
 } from "../state/pane-selection.js";
-import { closeTabAction, resolvePaneTerminal } from "../state/session-terminals.js";
+import { resolvePaneTerminal } from "../state/session-terminals.js";
 import { connectionStatusView } from "./connection-status.js";
 import { t } from "../../i18n/core.js";
 import { useLanguage } from "../core/locale.js";
@@ -75,38 +76,6 @@ class PaneBoundary extends React.Component {
   }
 }
 
-/**
- * The exact message this poll last put in the shared error slot.
- *
- * The slot is a single string shared with every other failure in the workbench,
- * so a successful poll may only clear the message it wrote itself — clearing
- * unconditionally would wipe a newer, unrelated error on the next tick.
- */
-let listErrorShown = null;
-
-/** Mirror the host's connection list and this conversation's agent binding. */
-async function refreshConnections(api, sessionId) {
-  try {
-    const { connections, activeConnectionId } = await api.list(sessionId);
-    sshPanelUiSetConnections(connections);
-    sshPanelUiSetActiveConnection(activeConnectionId ?? null);
-    // The session watcher opens/focuses the tab; the panel only needs the
-    // connection queued for its own view. Passing the session keeps another
-    // conversation's reveal out of this pane.
-    sshPanelUiAnnounceAgentConnections(connections, { sessionId });
-    // A poll that failed once used to leave its message up for the rest of the
-    // session: the next successful list arrives five seconds later and nothing
-    // removed it, so the panel kept claiming it could not refresh while showing
-    // fresh data.
-    if (listErrorShown !== null) {
-      if (getSshPanelUiSnapshot().error === listErrorShown) sshPanelUiSetError(null);
-      listErrorShown = null;
-    }
-  } catch (error) {
-    listErrorShown = t(`无法刷新 SSH 连接列表：${error?.message ?? String(error)}`);
-    sshPanelUiSetError(listErrorShown);
-  }
-}
 
 // Labels are thunks: the literal lives inside t() at its definition site
 // (so the i18n extractor sees it) while the actual wording is resolved at
@@ -123,6 +92,9 @@ const VIEWS = [
 export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID, viewSignal, initialView = "terminal" }) {
   useLanguage();
   const ui = useSshPanelUi();
+  const subscribeList = useCallback((listener) => subscribeConnectionList(sessionId, listener), [sessionId]);
+  const listing = useSyncExternalStore(subscribeList, () => connectionListSnapshot(sessionId));
+  const errorMessage = ui.error ?? listing.error;
   // The panel owns its view state; initialView exists for the offline preview
   // harness and for tests, which need to render a specific surface.
   const [view, setView] = useState(initialView);
@@ -157,11 +129,11 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
   }, [api]);
 
   useEffect(() => {
-    refreshConnections(api, sessionId);
+    void refreshConnections(api, sessionId, { poll: true });
     // A hidden window does not need a connection poll every five seconds; the
     // next visible tick catches up, and the host keeps sessions alive anyway.
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void refreshConnections(api, sessionId);
+      if (document.visibilityState === "visible") void refreshConnections(api, sessionId, { poll: true });
     }, 5000);
     return () => clearInterval(timer);
   }, [api, sessionId]);
@@ -233,10 +205,19 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
   // Panes are sibling trees over one connection list, and the dock remounts
   // this body when the layout root becomes a split — which servers a pane shows
   // therefore lives in the shared pane store, keyed by the host's tab id.
-  const paneView = useSyncExternalStore(subscribePaneSessions, () => viewSession(viewId));
-  const paneConnections = visiblePaneConnections(ui.connections, paneView.connectionIds);
+  const paneView = useSyncExternalStore(subscribePaneSessions, () => viewSession(viewId, sessionId));
+  const paneConnections = visiblePaneConnections(listing.connections, paneView.connectionIds);
   const resolvedActiveConnectionId = resolvePaneActiveConnection(paneConnections, paneView.activeConnectionId);
   const active = paneConnections.find((connection) => connection.connectionId === resolvedActiveConnectionId) ?? null;
+  const activeTerminal = resolvePaneTerminal(active, sessionId, paneView.terminalIds?.get(resolvedActiveConnectionId));
+
+  // Remember the rendered default as well as explicit picks, so a reordered list
+  // or Sidebar remount cannot move a person’s focus to a recently opened PTY.
+  useEffect(() => {
+    if (activeTerminal.sessionId !== null) {
+      selectTerminalInView(viewId, resolvedActiveConnectionId, activeTerminal.sessionId, sessionId);
+    }
+  }, [activeTerminal.sessionId, resolvedActiveConnectionId, sessionId, viewId]);
 
   // Files and tunnels are bound to one server. Closing the last server tab
   // while one of them is selected used to leave a blank body under a disabled
@@ -246,16 +227,18 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
     if (active === null && (view === "monitor" || view === "files" || view === "tunnels")) setView("terminal");
   }, [paneReady, active, view]);
 
-  useEffect(() => { reconcileViews(ui.connections); }, [ui.connections]);
+  useEffect(() => {
+    if (listing.loaded) reconcileViews(listing.connections, sessionId);
+  }, [listing, sessionId]);
 
   // Host-side sessions outlive a page reload; adopt them once per mount so a
   // refresh never leaves invisible zombies, but a close is never undone.
   useEffect(() => {
-    if (adoptedRef.current || ui.connections.length === 0) return;
+    if (adoptedRef.current || listing.connections.length === 0) return;
     adoptedRef.current = true;
-    adoptIntoView(viewId, ui.connections);
+    adoptIntoView(viewId, listing.connections, sessionId);
     setPaneReady(true);
-  }, [ui.connections, viewId]);
+  }, [listing.connections, sessionId, viewId]);
 
   // A surface that owns no pane (the settings page) queues what it connected;
   // the first pane to render claims it.
@@ -278,7 +261,7 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
   useEffect(() => {
     const claims = claimPendingOpens(sessionId);
     for (const claim of claims) {
-      openInView(viewId, claim.connectionId);
+      openInView(viewId, claim.connectionId, sessionId);
       // A surface that owns no pane (the settings page) queued a connect whose
       // terminal is unclaimed: adopt it for this conversation so the pane shows
       // a shell instead of "no terminal".
@@ -296,10 +279,10 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
 
   useEffect(() => {
     if (viewSignal === undefined) return undefined;
-    const onAbort = () => forgetView(viewId);
+    const onAbort = () => forgetView(viewId, sessionId);
     viewSignal.addEventListener("abort", onAbort);
     return () => viewSignal.removeEventListener("abort", onAbort);
-  }, [viewSignal, viewId]);
+  }, [viewSignal, viewId, sessionId]);
 
   /**
    * Hand the agent this pane's connection. The report comes back from the host
@@ -308,8 +291,8 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
    * wandering off on its own.
    */
   const bindAgent = (connectionId) => {
-    if (connectionId === null || connectionId === ui.activeConnectionId) return;
-    if (ui.connections.find((connection) => connection.connectionId === connectionId)?.connected === false) return;
+    if (connectionId === null || connectionId === listing.activeConnectionId) return;
+    if (listing.connections.find((connection) => connection.connectionId === connectionId)?.connected === false) return;
     api.selectConnection(connectionId, sessionId)
  .then(() => refreshConnections(api, sessionId))
  .catch((error) => {
@@ -342,36 +325,18 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
    * being closed in one of them.
    */
   const closePaneTab = async (connectionId) => {
-    // Re-read first: the cached list is up to five seconds old, and using it
-    // to decide "no other conversation has a terminal" could disconnect a
-    // transport another chat started using in that window. The read still is
-    // not atomic with the disconnect, but it shrinks the race to one round
-    // trip instead of a whole poll interval.
-    let connection = ui.connections.find((entry) => entry.connectionId === connectionId);
+    if (!closeInView(viewId, connectionId, sessionId)) return;
     try {
-      const latest = await api.list(sessionId);
-      connection = latest?.connections?.find((entry) => entry.connectionId === connectionId) ?? connection;
-    } catch {
-      // Fall back to the cached snapshot; closing must still work offline.
-    }
-    // Ending this tab ends THIS conversation's terminal. The transport is
-    // disconnected only when no other conversation still has a terminal on it:
-    // closing your tab must never kill another chat's shell.
-    const action = closeTabAction(connection, sessionId);
-    const terminalId = resolvePaneTerminal(connection, sessionId).sessionId;
-    if (!closeInView(viewId, connectionId)) return;
-    try {
-      if (action === "disconnect") await api.disconnect(connectionId);
-      else if (action === "close-terminal" && terminalId !== null) await api.closeSession(terminalId);
+      await api.closeOwnerTab(connectionId, sessionId);
       await refreshConnections(api, sessionId);
     } catch (error) {
-      openInView(viewId, connectionId);
+      openInView(viewId, connectionId, sessionId);
       sshPanelUiSetError(t(`断开服务器失败：${error?.message ?? String(error)}`));
     }
   };
 
   const cdFromFiles = async (dir) => {
-    const terminalId = resolvePaneTerminal(active, sessionId).sessionId;
+    const terminalId = activeTerminal.sessionId;
     if (!terminalId || !dir) return sshPanelUiSetError(t("请先打开当前服务器的终端，再使用 cd"));
     try {
       await api.changeDirectory(terminalId, dir);
@@ -408,7 +373,7 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
       : (current + (event.key === "ArrowRight" ? 1 : -1) + ids.length) % ids.length;
     event.preventDefault();
     const id = ids[next];
-    selectInView(viewId, id);
+    selectInView(viewId, id, sessionId);
     bindAgent(id);
     event.currentTarget.querySelectorAll("[role=\"tab\"]")[next]?.focus?.();
   };
@@ -422,7 +387,7 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
           <div className="sp-servers" role="tablist" aria-label={t("已打开的服务器")} onKeyDown={onServerStripKeyDown}>
             {paneConnections.map((connection) => {
               const isActive = connection.connectionId === resolvedActiveConnectionId;
-              const isAgentTarget = connection.connectionId === ui.activeConnectionId;
+              const isAgentTarget = connection.connectionId === listing.activeConnectionId;
               // Transport, terminal and agent activity are independent. The
               // dot used to mean "this conversation's terminal is alive", so
               // an agent using ssh_exec on a healthy connection looked idle.
@@ -448,7 +413,7 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
                     // servers.
                     tabIndex={isActive ? 0 : -1}
                     className="sp-server__tab"
-                    onClick={() => { selectInView(viewId, connection.connectionId); bindAgent(connection.connectionId); }}
+                    onClick={() => { selectInView(viewId, connection.connectionId, sessionId); bindAgent(connection.connectionId); }}
                     title={`${connection.username}@${connection.host}:${connection.port} · ${statusText}${isAgentTarget ? t("（Agent 的作用目标）") : ""}`}
                   >
                     <Dot
@@ -498,10 +463,10 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
 
       <Tabs ariaLabel={t("工作区视图")} value={view} onChange={setView} items={tabs} />
 
-      {ui.error !== null && ui.error !== undefined && (
+      {errorMessage != null && (
         <div className="sp-banner">
-          <ErrorNote action={<IconButton icon="close-outline" label={t("关闭")} size="sm" onClick={() => sshPanelUiSetError(null)} />}>
-            {ui.error}
+          <ErrorNote action={<IconButton icon="close-outline" label={t("关闭")} size="sm" onClick={() => ui.error ? sshPanelUiSetError(null) : dismissConnectionListError(sessionId)} />}>
+            {errorMessage}
           </ErrorNote>
         </div>
  )}
@@ -540,7 +505,7 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
               />
  ) : (
               paneConnections.map((connection) => {
-                const terminal = resolvePaneTerminal(connection, sessionId);
+                const terminal = resolvePaneTerminal(connection, sessionId, paneView.terminalIds?.get(connection.connectionId));
                 const isActive = connection.connectionId === resolvedActiveConnectionId;
                 return (
                   <div
@@ -549,8 +514,12 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
                     style={{ display: isActive ? "flex" : "none" }}
                     onMouseDown={() => bindAgent(connection.connectionId)}
                   >
+                    <TerminalPicker
+                      terminal={terminal}
+                      onSelect={(id) => selectTerminalInView(viewId, connection.connectionId, id, sessionId)}
+                    />
                     {terminal.sessionId !== null ? (
-                      <XtermView api={api} sessionId={terminal.sessionId} connectionId={connection.connectionId} />
+                      <XtermView key={terminal.sessionId} api={api} sessionId={terminal.sessionId} connectionId={connection.connectionId} />
  ) : (
                       <EmptyState
                         icon="terminal"
@@ -613,7 +582,7 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
               <SnippetsView
                 api={api}
                 active={active}
-                sessionId={sessionId}
+                targetSessionId={activeTerminal.sessionId}
                 profiles={profiles}
                 groups={groups}
                 onFilled={() => setView("terminal")}
@@ -637,7 +606,7 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
         open={connectOpen}
         onClose={() => setConnectOpen(false)}
         onConnected={(connectionId) => {
-          openInView(viewId, connectionId);
+          openInView(viewId, connectionId, sessionId);
           // The dialog just opened a PTY, but this pane renders from the
           // mirrored connection list, which the five-second poll had not
           // refreshed yet: the pane showed "no terminal" right after a

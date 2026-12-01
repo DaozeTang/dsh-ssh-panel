@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { redactForModel } from "../policy/redact.js";
 import { fail } from "../../rpc/envelope.js";
+import { profileRouteChanged } from "../resources/profile-connection.js";
 import { resolveProfileRef, noConnectionGuidance, AUTO_CONNECT_DISABLED_MESSAGE } from "../resources/agent-connect.js";
 import { t } from "../../i18n/core.js";
 import { isLiveSession, normalizeOwner, ownerKey, pickOwnerSession } from "../terminal/owner.js";
@@ -159,9 +160,6 @@ export const withAgentActions = (Base) => class extends Base {
    * `list()` down, so callers wrap this in try/catch.
    */
   savedResourceSummaries() {
-    const connectedProfileIds = new Set(
-      [...this.connections.values()].map((connection) => connection.profileId).filter(Boolean)
- );
     return [...this.requireProfileTable().entries()]
  .map(([profileId, record]) => ({
         profileId,
@@ -169,7 +167,7 @@ export const withAgentActions = (Base) => class extends Base {
         host: record.host,
         port: record.port,
         username: record.username,
-        connected: connectedProfileIds.has(profileId)
+        connected: this.reusableProfileConnection(profileId) !== null
       }))
  .sort((left, right) => left.name.localeCompare(right.name, "zh-Hans-CN"));
   }
@@ -257,6 +255,8 @@ export const withAgentActions = (Base) => class extends Base {
         terminalOpened = true;
       }
     }
+    // Opening the PTY may have waited on the network after profileConnect returned.
+    if (!this.reusableProfileConnection(resolved.profileId, [connection])) return rollback(profileRouteChanged(), openedSessionId);
     const selected = await this.selectConnection({ connectionId, sessionId: ownerSessionId ?? undefined });
     if (!selected.ok) return rollback(selected.error, openedSessionId);
     this.noteAgentActivity(connection, ownerSessionId, "connect");

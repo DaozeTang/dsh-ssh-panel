@@ -67,9 +67,6 @@ export function useResourceActions({ api, refresh, setError, markConnected }) {
     if (!confirmed) return;
     try {
       await api.profileDelete(profile.profileId);
-      // Also drop the saved host-key trust record so the deleted server does
-      // not linger in the known-hosts list.
-      try { await api.forgetHostKey(profile.host, profile.port); } catch {}
       await refresh();
     } catch (cause) {
       setError(cause?.message ?? String(cause));

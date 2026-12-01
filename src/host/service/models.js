@@ -193,32 +193,31 @@ export function loadSettingsRecord(record = {}) {
   };
 }
 
-export function profileCredentialRefs(profileId) {
-  const stem = profileId.replaceAll("-", "").toUpperCase();
+// These names are a persisted wire format, shared by live resources and backups.
+function credentialRefs(prefix) {
   return {
-    password: `DSH_SSH_PANEL_${stem}_PASSWORD`,
-    privateKey: `DSH_SSH_PANEL_${stem}_PRIVATE_KEY`,
-    passphrase: `DSH_SSH_PANEL_${stem}_PASSPHRASE`
+    password: `${prefix}_PASSWORD`,
+    privateKey: `${prefix}_PRIVATE_KEY`,
+    passphrase: `${prefix}_PASSPHRASE`
   };
+}
+
+function credentialStem(id) {
+  return id.replaceAll("-", "").toUpperCase();
+}
+
+export function profileCredentialRefs(profileId) {
+  return credentialRefs(`DSH_SSH_PANEL_${credentialStem(profileId)}`);
 }
 
 export function sharedCredentialRefs(credentialId) {
-  const stem = credentialId.replaceAll("-", "").toUpperCase();
-  return {
-    password: `DSH_SSH_PANEL_SHARED_${stem}_PASSWORD`,
-    privateKey: `DSH_SSH_PANEL_SHARED_${stem}_PRIVATE_KEY`,
-    passphrase: `DSH_SSH_PANEL_SHARED_${stem}_PASSPHRASE`
-  };
+  return credentialRefs(`DSH_SSH_PANEL_SHARED_${credentialStem(credentialId)}`);
 }
 
-export function profileJumpPasswordRef(profileId, index) {
-  return `DSH_SSH_PANEL_${profileId.replaceAll("-", "").toUpperCase()}_JUMP_${index}_PASSWORD`;
+export function profileJumpCredentialRefs(profileId, index) {
+  return credentialRefs(`DSH_SSH_PANEL_${credentialStem(profileId)}_JUMP_${index}`);
 }
 
-export function profileJumpPrivateKeyRef(profileId, index) {
-  return `DSH_SSH_PANEL_${profileId.replaceAll("-", "").toUpperCase()}_JUMP_${index}_PRIVATE_KEY`;
-}
-
-export function profileJumpPassphraseRef(profileId, index) {
-  return `DSH_SSH_PANEL_${profileId.replaceAll("-", "").toUpperCase()}_JUMP_${index}_PASSPHRASE`;
-}
+export const profileJumpPasswordRef = (id, index) => profileJumpCredentialRefs(id, index).password;
+export const profileJumpPrivateKeyRef = (id, index) => profileJumpCredentialRefs(id, index).privateKey;
+export const profileJumpPassphraseRef = (id, index) => profileJumpCredentialRefs(id, index).passphrase;

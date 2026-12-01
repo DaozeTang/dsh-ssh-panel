@@ -267,6 +267,41 @@ function withDirectory(service, fallback) {
   assert.equal(auto.connections.get("c9").agentRevealId !== undefined, true, "the browser is told to reveal the connection");
 }
 
+// A profile edit leaves the operator’s old PTY usable, but the bound workspace
+// must reject that transport before it touches SFTP, even when explicitly named.
+{
+  const stale = connection("old", PROFILE_ID);
+  const service = withDirectory(makeService({ connections: [["old", stale]] }), WORKSPACES[0].path);
+  const rows = new Map(PROFILES.map((profile) => [profile.profileId, profile]));
+  service.profileTable = rows;
+  const binding = { workspacePath: WORKSPACES[0].path, profileId: PROFILE_ID, remotePath: "/srv/app" };
+  await service.remoteWorkspaceSave(binding);
+  rows.set(PROFILE_ID, { ...rows.get(PROFILE_ID), host: "new.test" });
+  assert.equal((await service.remoteWorkspaceList()).value.bindings[0].connected, false);
+  assert.deepEqual((await service.profileConnectionStatus()).value.profileIds, []);
+  assert.equal(service.savedResourceSummaries().find((profile) => profile.profileId === PROFILE_ID).connected, false);
+  const dispatched = [];
+  service.assertRemoteWorkspaceTarget = async (live) => { dispatched.push(live.host); };
+  const resolve = (connectionId) => service.resolveRemoteToolPath({ path: "readme", connectionId }, exec(binding.workspacePath));
+  await assert.rejects(resolve(), (error) => error.code === REMOTE_WORKSPACE_OFFLINE);
+  await service.remoteWorkspaceSave({ ...binding, autoConnect: true });
+  await assert.rejects(resolve("old"), (error) => error.code === REMOTE_WORKSPACE_OFFLINE);
+  service.agentAutoConnect = false;
+  await assert.rejects(resolve(), (error) => error.code === REMOTE_WORKSPACE_OFFLINE);
+  assert.deepEqual(dispatched, []);
+  service.agentAutoConnect = true;
+  service.resolveCredentialAuth = async () => ({ kind: "password", password: "fixture" });
+  service.connectClient = async (live) => { live.dead = false; live.sessions.add("s1"); return { ok: true }; };
+  const resolved = await resolve();
+  assert.notEqual(resolved.connectionId, "old");
+  assert.equal((await resolve(resolved.connectionId)).connectionId, resolved.connectionId);
+  assert.deepEqual(dispatched, ["new.test", "new.test"]);
+  service.assertRemoteWorkspaceTarget = async () => { rows.set(PROFILE_ID, { ...rows.get(PROFILE_ID), port: 2222 }); };
+  await assert.rejects(resolve(), (error) => error.code === REMOTE_WORKSPACE_OFFLINE, "an edit during realpath prevents tool dispatch");
+  assert.equal(service.connections.get("old"), stale);
+  assert.equal(stale.sessions.has("s1"), true);
+}
+
 // ── a deleted resource leaves the binding visible but unusable ─────────────
 {
   const service = withDirectory(makeService({ connections: [] }), "/Users/me/work/app");

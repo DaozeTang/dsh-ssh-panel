@@ -3,20 +3,11 @@ import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(`../../../${path}`, import.meta.url), "utf8");
 
-// Closing a server tab must re-read the host list before deciding whether the
-// transport can be disconnected, otherwise a five-second-old snapshot can kill
-// another conversation's terminal.
+// The ownership decision belongs to one host transaction shared with terminal opens.
 {
   const panel = await read("src/client/shell/SshPanel.jsx");
-  assert.match(
-    panel,
-    /const latest = await api\.list\(sessionId\);\s*connection = latest\?\.connections\?\.find/,
-    "SshPanel.jsx: close-tab re-reads the host list before closeTabAction"
-  );
-  assert.ok(
-    panel.indexOf("await api.list(sessionId)") < panel.indexOf("closeTabAction(connection, sessionId)"),
-    "SshPanel.jsx: the fresh list is read before the close action is chosen"
-  );
+  assert.ok(panel.includes("await api.closeOwnerTab(connectionId, sessionId)"));
+  assert.ok(!panel.includes("api.disconnect("));
 }
 
 // The settings page owns no pane: it must not write its session-less listing
@@ -60,17 +51,7 @@ const read = (path) => readFile(new URL(`../../../${path}`, import.meta.url), "u
     "SshPanel.jsx: the connect dialog refreshes the connection list"
   );
 
-  // A poll that failed once used to leave its message on screen forever: the
-  // next successful list arrives five seconds later and nothing removed it.
-  assert.match(
-    panel,
-    /if \(getSshPanelUiSnapshot\(\)\.error === listErrorShown\) sshPanelUiSetError\(null\);/,
-    "SshPanel.jsx: a successful poll clears the message it wrote"
-  );
-  assert.ok(
-    panel.indexOf("let listErrorShown = null;") < panel.indexOf("getSshPanelUiSnapshot().error === listErrorShown"),
-    "SshPanel.jsx: the poll's own message is tracked, so a newer error is never cleared"
-  );
+  // Session-scoped poll errors, overlapping requests and unmounts are exercised in session-terminals.mjs.
 }
 
 // SCP mode is a fallback, not a one-way door: the first listing decides it,

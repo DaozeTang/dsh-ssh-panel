@@ -2,11 +2,8 @@
 /**
  * Status pane: structure and formatting.
  *
- * The pane itself runs in a browser, so its contract is asserted at the source
- * level — the same style the rest of the client tests use. What matters here:
- * polling is gated on the tab being visible and the window not being hidden,
- * the four states all exist, the surface cannot invent numbers, and the CSS
- * stays inside the host token palette.
+ * This file checks panel wiring, the four sampling states, and CSS tokens.
+ * The mounted pane tests exercise polling, clipboard and request lifetimes.
  *
  * The formatters are imported for real: they are pure and decide what an
  * operator reads ("1.8 TB", "—", "42 天 3 小时").
@@ -36,20 +33,6 @@ const panelService = await readFile(new URL("../../../../src/host/service/ssh-pa
     "the empty-connection fallback waits until the pane really has a connection list");
   assert.match(panel, /if \(active === null && \(view === "monitor" \|\| view === "files" \|\| view === "tunnels"\)\) setView\("terminal"\)/,
     "closing the last server leaves the pane on a view that exists");
-}
-
-// ── polling is bounded by visibility, pause and the tab itself ─────────────
-{
-  assert.match(pane, /if \(!active \|\| paused \|\| connectionId === null\) return undefined;/,
-    "no timer without a visible tab, an unpaused pane and a connection");
-  assert.match(pane, /document\.visibilityState === "hidden"\) return;/,
-    "an occluded window does not probe");
-  assert.match(pane, /addEventListener\("visibilitychange", onVisibility\)/,
-    "coming back to the window refreshes immediately");
-  assert.match(pane, /return \(\) => \{[\s\S]{0,200}clearInterval\(timer\)/,
-    "leaving the tab releases the timer");
-  assert.match(pane, /useEffect\(\(\) => \{\n\s{4}setSample\(null\);\n\s{4}setError\(null\);\n\s{4}setHostMismatch\(false\);\n\s{2}\}, \[connectionId\]\)/,
-    "switching servers drops the previous dashboard instead of showing it under a new name");
 }
 
 // ── the four states, and no invented numbers ───────────────────────────────
@@ -82,7 +65,7 @@ const panelService = await readFile(new URL("../../../../src/host/service/ssh-pa
 {
   assert.match(pane, /INTERVALS = \[2000, 5000, 10000\]/, "three cadences, 2s default");
   assert.match(pane, /localStorage\?\.setItem\(INTERVAL_KEY/, "the cadence is remembered per browser");
-  assert.match(pane, /api\.systemStats\(connectionId, true\)/, "refresh bypasses the host cache");
+  // The mounted monitor test verifies manual refresh bypasses the host cache.
   assert.match(api, /systemStats\(connectionId, refresh\) \{[\s\S]{0,200}this\.call\("systemStats"/, "the api wrapper exposes the sample");
   assert.match(models, /statusTools: this\.featureSettings\?\.statusTools !== false/, "the agent tool has its own switch");
   assert.match(panelService, /if \(groups\.statusTools\) registerStatusTools\(ctx, this\)/, "the tool is registered behind that switch");

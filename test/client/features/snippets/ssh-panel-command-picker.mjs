@@ -12,12 +12,12 @@ assert.match(
   /\{ value: "snippets", icon: "checklist-outline", label: \(\) => t\("快捷命令"\), feature: "showSnippets" \}/,
   "the command library is a view in the workbench switcher"
 );
-assert.match(panel, /<SnippetsView[\s\S]{0,200}onFilled=/, "the view renders the snippet library and reports fills");
+assert.ok(panel.includes('onFilled={() => setView("terminal")}'), "filling a snippet returns to the terminal");
 assert.match(view, /const \[query, setQuery\] = useState\(""\);/, "the picker owns its search state");
 assert.doesNotMatch(panel, /snippetPickerOpen|snippetMenu/, "the library must not overlay the server strip");
 assert.match(view, /t\("自定义"\)/, "custom commands are managed inside the library");
 assert.match(view, /api\.write\(targetSessionId, command\)/, "choosing a snippet types into THIS conversation's terminal instead of running it");
-assert.match(view, /resolvePaneTerminal\(active, sessionId\)\.sessionId/, "the target is the pane's own PTY, resolved from the conversation id");
+assert.ok(panel.includes("targetSessionId={activeTerminal.sessionId}"), "snippets target the PTY currently shown in the pane");
 assert.match(view, /snippetParameters\(item\.command\)/, "parameterised snippets ask first");
 assert.match(view, /expandSnippet\(draft\.item\.command, values\)/, "the preview shows the expanded command");
 console.log("snippet library structure: passed");

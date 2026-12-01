@@ -1,94 +1,73 @@
 # 安装
 
-SSH 面板是 DSH 插件包（`dsh-ssh-panel`）。装进某个 profile 后，重启该 profile 即可生效。
+要求 DSH `>=0.2.3-alpha.2`。下例使用 `web` Profile。Desktop 用户先打开一次应用再完全退出，将 `--profile web` 改为 `--profile desktop`，安装后重开应用。**0.7 及更早版本请先看[旧版迁移](#旧版迁移)。**
+
+## 从压缩包安装
+
+从[发布页](https://github.com/DaozeTang/dsh-ssh-panel/releases)下载 `.tgz`，在下载目录运行（文件名按实际版本替换）。离线安装需提前缓存运行时依赖。
+
+```bash
+dsh plugin --profile web add ./dsh-ssh-panel-1.0.0.tgz
+dsh web
+```
 
 ## 从源码安装（本地开发）
 
 ```bash
 git clone https://github.com/DaozeTang/dsh-ssh-panel.git
 cd dsh-ssh-panel
-npm install          # 安装依赖并执行 npm run build（prepare 钩子）
+npm install
 dsh plugin --profile web add "$PWD"
-dsh web              # 或重启 DSH.app
-```
-
-`npm install` 会生成入口产物 `lib/`：`index.js`（宿主半）、`client.js`（浏览器半）、`typert.js` 与 `remote.js`（RPC 契约）、`terminal-backend.js`（官方持久终端分组内的 SSH 后端）。以链接方式安装时，改完代码 `npm run build` 后刷新页面即可；宿主半的改动需重启 profile。
-
-## 从压缩包安装
-
-发布页的 `.tgz` 直接安装；也可以在源码目录用 `npm run pack:release` 自行打包，产物是 `release/` 下的两个文件，用途不同：
-
-- `dsh-ssh-panel-<version>.tgz` 是可安装的运行时包，内容由 `package.json` 的 `files` 决定。
-- `dsh-ssh-panel-<version>.zip` 是完整源码归档（`src`、`scripts`、`test`、`docs`、`preview`、ESLint/EditorConfig 与构建产物），供离线阅读或自行构建，**不通过** `dsh plugin add` 安装。
-
-安装用 `.tgz`：
-
-```bash
-dsh plugin --profile web add ./dsh-ssh-panel-<version>.tgz
 dsh web
 ```
 
+源码 `.zip` 从解压后的项目根目录执行 `npm install` 及后续命令。`prepare` 会构建 `lib/`；链接安装后需保留源码目录。
+
 ## 升级
 
-**0.7 及更早版本先迁移数据**：0.8.0 是彻底改名，`~/.dsh/storages` 下的存储文件、`.credentials.yaml` 里的凭据键、日志目录与传输日志都换了名字。装好新版本后、启动前运行一次：
+同包名升级时，`add` 新的 `.tgz`；使用 registry 时运行 `dsh plugin --profile web add dsh-ssh-panel@1.0.0`（换成已发布的版本）。链接安装则更新源码后运行 `npm install`。完整重启目标 Profile，原有资源与凭据继续可用。
+
+### 旧版迁移
+
+1. 保留旧安装包，退出所有共用 DSH 数据目录（默认 `~/.dsh`）的实例。将该目录备份到仅自己可访问的位置，其中含凭据和原始日志。
+2. `dsh plugin --profile web remove dsh-harbor` 移除旧包，按上文安装新版，保持 DSH 关闭。
+3. 在目标 Profile 目录（Web 默认为 `~/.dsh/profiles/web`）先预演再迁移；自定义数据目录须给**两条命令**都追加 `--home "/实际/数据目录"`。
 
 ```bash
-node node_modules/dsh-ssh-panel/scripts/migrate-legacy-data.mjs --dry-run   # 只看计划
-node node_modules/dsh-ssh-panel/scripts/migrate-legacy-data.mjs             # 复制旧数据到新名字
+node node_modules/dsh-ssh-panel/scripts/migrate-legacy-data.mjs --dry-run
+node node_modules/dsh-ssh-panel/scripts/migrate-legacy-data.mjs
 ```
 
-脚本只复制、不删除，可重复运行。
+预演只打印计划。两种模式都先检查全部目标，内容相同则跳过，冲突则在写入前退出。核对冲突并重新预演。正式迁移复制 `storages/harbor_*.json`、`harbor-logs/` 与 `harbor-transfer-journal.json` 到新名称，给 `.credentials.yaml` 添加 `DSH_SSH_PANEL_*` 键，同时保留旧数据。原始凭据备份 `.credentials.yaml.bak-harbor` 仅所有者可读写，重名且内容不同时追加序号。
 
-三种安装方式都用同一条 `dsh plugin --profile <profile> add <spec>` 覆盖安装，然后完整重启该 profile（不是只刷新页面）：
+**中断**后继续停机，重跑预演和正式命令即可补齐。残留的私有 `.ssh-panel-migrate-*` 暂存目录会被跳过。再次预演显示 `nothing to migrate` 后启动 DSH，核对资源和日志并试连。浏览器内的终端外观与快捷命令需重新设置。
 
-- **本地源码 / 链接安装**：先 `npm install`（依赖或构建脚本有变化时）并 `npm run build`，再重启；`npm run install:dev` 会重新注册当前目录。
-- **`.tgz`**：下载新版本的包，用 `add` 指向新的 `.tgz`。
-- **registry**：`dsh plugin --profile web add dsh-ssh-panel@<version>`。
-
-升级前建议在「设置 → SSH 面板」导出一次加密备份。服务器资源、已知主机指纹与凭据存放在 DSH 本地存储中，不在插件包里，普通升级不会删除；宿主版本要求见 `package.json` 的 `engines.dsh`。
+**回滚**时先停机并另存升级后的新增数据，再卸载新版、用 `dsh plugin --profile web add ./dsh-harbor-0.7.0.tgz` 装回所保存的旧包（换成实际路径）。旧版可读取原文件与旧凭据键。若要恢复精确旧状态，从停机备份还原；还原整份凭据文件也会撤销其他插件后续修改。重启并试连。
 
 ## 验证
 
-1. 重启后打开任意会话，右上角出现终端图标；点击打开「SSH」标签（默认落在终端，切到「状态」可看实时读数）。
-2. **设置 → SSH 面板**出现对应分区。
-3. 在对话里问「列一下当前连接」，模型应能调用 `ssh_list`。
+用 `dsh plugin --profile web list dsh-ssh-panel --depth 0` 核对包版本。重启后打开「设置 → SSH 面板」，在对话右侧终端中打开「SSH」标签，让 Agent 调用 `ssh_list`。
 
-标签没有出现时，按顺序检查：
-
-- `node_modules/dsh-ssh-panel/lib/client.js` 是否存在。缺失说明构建被包管理器拦下：pnpm ≥ 10 默认阻止依赖包的构建脚本，需在该 profile 的 `pnpm-workspace.yaml` → `allowBuilds`（旧版 pnpm 写作 `package.json` 的 `pnpm.onlyBuiltDependencies`）中放行 `dsh-ssh-panel`，或进入包目录手动 `npm install && npm run build`。
-- profile 的 `package.json` 是否在 `dsh.profile.bundles` 中列出 `dsh-ssh-panel`，以及 `cordis.patch.yml` 是否插入了 `ssh-panel` 条目。
-- 宿主是否提供右侧边栏服务（`sidebarRightTabs` + `sidebarRight`）——这是界面出现的前提。
+- **找不到标签**：确认目标 Profile 的 `dsh.profile.bundles` 列有 `dsh-ssh-panel`、插件已启用且宿主提供 `sidebarRightTabs`、`sidebarRight`。缺 `lib/client.js` 时在源码目录运行 `npm install && npm run build` 后重启。若通过 Git 安装且 pnpm 阻止 `prepare`，按提示在该 Profile 的 `pnpm-workspace.yaml` 里用 `allowBuilds` 放行对应包后重装。
+- **缺少部分功能**：Agent 交互终端需启用官方「持久化终端」插件。流式传输需宿主 `webServer` 的认证路由（Host、Origin 与 Cookie 校验），状态采样需远端 Linux 的 POSIX shell 与 `/proc`。插件运行使用宿主 Node，无需额外的 SSH 或 SFTP 客户端。
 
 ## 开发命令
 
-源码目录里的完整命令表（CI 只跑其中的构建、测试、lint 与 i18n 四项）：
+在源码根目录运行，CI 使用 Ubuntu 和 Node.js 22。
 
 ```bash
-npm install          # 安装依赖并构建（prepare 钩子会跑 build）
-npm run build:host   # 只构建宿主侧（scripts/build-host.mjs）
-npm run build:client # 只构建浏览器侧（xterm 样式随客户端包内联）
-npm run build        # 两半都构建（= build:host && build:client）
-npm test             # 单元 / 集成测试（scripts/run-tests.mjs 列出用例并调用 node --test，跨平台）
-npm run lint         # 静态检查（eslint）
-npm run i18n:extract # 中英文字典与 t() 调用点的一致性检查
-npm run clean        # 删除 lib/、preview/out/、release/
-npm run preview:ui   # 生成离线预览页到 preview/out
-npm run theme:snapshot -- <dsh-ui-theme>/src/styles   # 从宿主主题重生成离线 token 快照
-npm run pack:release # 构建并打包 release/dsh-ssh-panel-<version>.tgz 与 .zip
+npm ci                    # 按锁文件安装并构建
+npm run build             # 分别构建用 npm run build:host 或 npm run build:client
+npm run lint && npm run i18n:extract && npm test
+DSH_TEST_BUILT_HOST=1 node --test test/host/files/local-sshd-sftp.mjs test/integration/local-sshd-monitor.mjs
+npm run preview:ui        # 离线预览 → preview/out/
+npm run pack:release      # .tgz 和源码 .zip → release/
+node test/meta/release-packaging.mjs --archives  # 验证 Git 与解压 ZIP 的打包结果
+npm run clean             # 清理 lib/、preview/out/、release/
 ```
 
-CI 在 Ubuntu + Node 22 上执行 `npm ci` → `npm run lint` → `npm run i18n:extract` → `npm run build` → `npm test`，与上面的本地命令一致；工作流文件是仓库里的 `.github/workflows/ci.yml`，发布包里不含它。
-
-构建产物只出现在三个目录，都不进版本库：`lib/`（宿主与浏览器各一个 bundle）、`preview/out/`（离线预览页）、`release/`（打包结果）。源码入口是 `src/index.js` 与 `src/client/index.jsx`，`package.json` 的 `exports` 指向 `lib/`。
-
-预览页的参数（`?capture`、`?bare`）与设计约定见 [docs/ui-guidelines.md](./docs/ui-guidelines.md)。
-
-`npm run install:dev` 是维护者用的本机安装快捷方式：它自己找 `dsh` 可执行文件，再调用 `dsh plugin --profile web add <本目录> -w`（比上面的手动命令多一个 `-w`），不重新构建产物。
+`npm run install:dev` 用 `add "$PWD" -w` 重新注册源码目录。主题快照用 `npm run theme:snapshot -- <dsh-ui-theme>/src/styles`。[预览参数与界面约定](./docs/ui-guidelines.md)
 
 ## 卸载
 
-```bash
-dsh plugin --profile web remove dsh-ssh-panel
-```
-
-服务器资源、已知主机指纹与凭据保存在 DSH 本地存储中，卸载插件不会删除；需要彻底清理时，手动删除对应存储与 `~/.dsh/.credentials.yaml` 中的相关条目。
+运行 `dsh plugin --profile web remove dsh-ssh-panel` 并重启；DSH 数据目录保留资源、凭据、指纹和日志。

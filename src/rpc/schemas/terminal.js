@@ -89,6 +89,15 @@ export const resizeResultSchema = resultSchema(
 
 // ── close session ───────────────────────────────────────────────────────────
 
+export const closeOwnerTabRequestSchema = z.object({
+  connectionId: z.string().min(1),
+  sessionId: ownerSessionIdSchema.optional()
+});
+
+export const closeOwnerTabResultSchema = resultSchema(
+  z.object({ closed: z.number().int().nonnegative(), disconnected: z.boolean() })
+);
+
 export const closeSessionRequestSchema = z.object({
   sessionId: z.string().min(1)
 });

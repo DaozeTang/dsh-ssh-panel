@@ -2,7 +2,7 @@
  * Plain-HTTP byte routes for streaming downloads and uploads (/ssh-panel/stream).
  */
 import { hashTransferStream } from "../files/transfer-tasks.js";
-import { replaceRemoteFile, siblingTempPath } from "../files/sftp-write.js";
+import { prepareRemoteReplacement, PRIVATE_REMOTE_FILE_MODE, replaceRemoteFile, siblingTempPath } from "../files/sftp-write.js";
 import { hasInteractiveTerminal, INTERACTIVE_UPLOAD_CHUNK_BYTES, scheduleUploadWrite } from "../files/upload-scheduling.js";
 import { STREAM_ROUTE_PREFIX, STREAM_HIGH_WATER_MARK, STREAM_IDLE_TIMEOUT_MS } from "./constants.js";
 
@@ -54,6 +54,15 @@ export const withStreamRoutes = (Base) => class extends Base {
     if (url.pathname === `${STREAM_ROUTE_PREFIX}/file`) {
       if (req.method === "GET") return this.streamGuard(res, this.streamDownloadFile(req, res, url, connectionId));
       if (req.method === "PUT") return this.streamGuard(res, this.streamUploadFile(req, res, url, connectionId));
+    } else if (url.pathname === `${STREAM_ROUTE_PREFIX}/upload-result` && req.method === "GET") {
+      const receipt = this.streamUploadResults?.get(url.searchParams.get("id"));
+      if (!receipt || receipt.connectionId !== connectionId || receipt.expires <= Date.now()) {
+        this.streamJson(res, 404, "upload-result-unavailable", "Upload result unavailable");
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+      res.end(JSON.stringify(receipt.result));
+      return;
     } else if (url.pathname === `${STREAM_ROUTE_PREFIX}/verification` && req.method === "GET") {
       const progress = this.downloadVerifications?.get(url.searchParams.get("id"));
       if (!progress || progress.connectionId !== connectionId) {
@@ -269,6 +278,40 @@ export const withStreamRoutes = (Base) => class extends Base {
       this.streamJson(res, 400, "bad-path", "path query parameter is required");
       return;
     }
+    // Optional for older panels. Retain a bounded receipt after the browser
+    // disconnects so a successful rename can still be distinguished from a cancel.
+    const id = url.searchParams.get("uploadId");
+    const receipts = this.streamUploadResults ??= new Map();
+    const receipt = { connectionId, expires: Infinity, result: { state: "opening" } };
+    if (id !== null) {
+      const now = Date.now();
+      for (const [key, entry] of receipts) if (entry.expires <= now) receipts.delete(key);
+      if (!/^[a-f0-9-]{36}$/i.test(id) || receipts.has(id)) {
+        this.streamJson(res, 400, "invalid-upload-id", "Invalid or duplicate upload ID");
+        return;
+      }
+      if (receipts.size >= 1024) {
+        const oldest = [...receipts].find(([, entry]) => Number.isFinite(entry.expires));
+        if (oldest) receipts.delete(oldest[0]);
+        else {
+          this.streamJson(res, 503, "too-many-uploads", "Too many active uploads");
+          return;
+        }
+      }
+      receipts.set(id, receipt);
+    }
+    const complete = (result) => {
+      receipt.result = result;
+      receipt.expires = Date.now() + 5 * 60_000;
+    };
+    try {
+      await this.receiveStreamUpload(req, res, url, connectionId, remotePath, receipt, complete);
+    } finally {
+      if (receipt.result.state === "opening") complete({ state: "failed" });
+    }
+  }
+
+  async receiveStreamUpload(req, res, url, connectionId, remotePath, receipt, complete) {
     const overwrite = url.searchParams.get("overwrite") !== "false";
     const keepPartial = url.searchParams.get("onCancel") === "keep";
     const partialPath = siblingTempPath(remotePath, "up");
@@ -292,7 +335,7 @@ export const withStreamRoutes = (Base) => class extends Base {
     // ssh2's automatic close is started in _final, before Writable marks
     // the stream finished. Close explicitly after finish so a fast SFTP
     // server cannot acknowledge close before all stream state is settled.
-    const out = prepared.sftp.createWriteStream(partialPath, { highWaterMark: STREAM_HIGH_WATER_MARK, autoClose: false });
+    const out = prepared.sftp.createWriteStream(partialPath, { highWaterMark: STREAM_HIGH_WATER_MARK, autoClose: false, mode: PRIVATE_REMOTE_FILE_MODE });
     const openError = await this.streamAwaitOpen(out);
     if (openError !== null) {
       out.destroy();
@@ -303,6 +346,7 @@ export const withStreamRoutes = (Base) => class extends Base {
       this.streamJson(res, 502, "sftp-write-failed", `${remotePath}: ${openError.message}`);
       return;
     }
+    receipt.result = { state: "receiving" };
     let bytes = 0;
     let ended = false; // request body fully received
     let settled = false; // success reply sent
@@ -328,8 +372,9 @@ export const withStreamRoutes = (Base) => class extends Base {
       this.untrackStreamUpload(connectionId, registryEntry);
     };
     const discard = async (reason) => {
-      if (settled || discarded) return;
+      if (settled || discarded || receipt.result.state === "committing") return;
       discarded = true;
+      complete({ state: "cancelled" });
       uploadAbort.abort();
       finalizeIo();
       try { req.pause(); } catch {}
@@ -358,14 +403,18 @@ export const withStreamRoutes = (Base) => class extends Base {
     req.on("close", () => {
       if (!ended && !settled) discard("client closed the request early");
     });
-    // Full body received but the client vanished before the reply (late
-    // abort): still deterministic — cancelled means no file left behind.
+    // Discard until rename is dispatched. After dispatch the remote reply owns the outcome.
     res.on("close", () => {
       if (!settled && !res.writableEnded) discard("client disconnected before completion");
     });
+    if (res.destroyed || req.aborted) {
+      await discard("client disconnected before upload opened");
+      return;
+    }
     out.on("error", async (error) => {
-      if (settled || discarded) return;
+      if (settled || discarded || receipt.result.state === "committing") return;
       settled = true;
+      complete({ state: "failed" });
       finalizeIo();
       try { req.destroy(); } catch {}
       try { await this.removeSftpPartial(prepared, partialPath); } catch (cleanupError) {
@@ -379,32 +428,41 @@ export const withStreamRoutes = (Base) => class extends Base {
       if (settled || discarded) return;
       try {
         if (!ended || !out.writableFinished) throw new Error("SFTP write stream closed before upload completed");
-        if (!overwrite) {
-          // SFTP v3 RENAME refuses an existing target. The OpenSSH POSIX
-          // extension replaces it, so reserve that extension for explicit overwrite.
-          try {
-            if (await targetExists()) throw Object.assign(new Error("Upload target already exists"), { code: "target-exists" });
-            await this.sftpDeadline(this.sftpCall(prepared, (cb) => prepared.sftp.rename(partialPath, remotePath, cb)));
-          } catch (error) {
-            if (error.code === "target-exists" || !await targetExists()) throw error;
-            throw Object.assign(new Error("Upload target already exists"), { code: "target-exists" });
-          }
-        } else {
-          // Explicit overwrite: the shared helper prefers OpenSSH's POSIX rename
-          // (which replaces the target) and falls back to plain rename on a
-          // server without the extension. The non-overwrite branch above keeps
-          // its own "refuse an existing target" rule.
-          await this.sftpDeadline(replaceRemoteFile(prepared.sftp, partialPath, remotePath));
-        }
+        if (overwrite) await this.sftpDeadline(prepareRemoteReplacement(prepared.sftp, partialPath, remotePath));
+        else if (await targetExists()) throw Object.assign(new Error("Upload target already exists"), { code: "target-exists" });
+        if (discarded) return;
+        receipt.result = { state: "committing" };
+        // Observe the actual reply even if the HTTP deadline expires first.
+        const rename = overwrite ? replaceRemoteFile(prepared.sftp, partialPath, remotePath)
+          : this.sftpCall(prepared, (cb) => prepared.sftp.rename(partialPath, remotePath, cb));
+        await this.sftpDeadline(rename.then(() => {
+          complete({ state: "done", path: remotePath, bytes });
+        }, async (error) => {
+          const rejected = typeof error.code === "number" && ![6, 7].includes(error.code);
+          const exists = !overwrite && (error.code === "EEXIST" || /already exists/i.test(error.message) || (rejected && await targetExists().catch(() => false)));
+          complete({ state: rejected || exists ? "failed" : "unknown" });
+          await this.removeSftpPartial(prepared, partialPath).catch(() => {});
+          if (exists) throw Object.assign(new Error("Upload target already exists"), { code: "target-exists" });
+          throw error;
+        }));
       } catch (error) {
+        if (discarded) return;
         settled = true;
         finalizeIo();
-        try { await this.removeSftpPartial(prepared, partialPath); } catch (cleanupError) {
-          this.streamJson(res, 502, "sftp-cleanup-failed", `${partialPath}: ${cleanupError.message}`);
-          return;
+        if (receipt.result.state === "receiving") {
+          complete({ state: "failed" });
+          try { await this.removeSftpPartial(prepared, partialPath); } catch (cleanupError) {
+            this.streamJson(res, 502, "sftp-cleanup-failed", `${partialPath}: ${cleanupError.message}`);
+            return;
+          }
         }
-        const conflict = error.code === "target-exists";
-        this.streamJson(res, conflict ? 409 : 502, conflict ? "target-exists" : "sftp-rename-failed", `${remotePath}: ${error.message}`);
+        if (receipt.result.state === "committing" || receipt.result.state === "unknown") {
+          complete({ state: "unknown" });
+          this.streamJson(res, 502, "upload-outcome-unknown", "Remote rename is unconfirmed");
+        } else {
+          const conflict = error.code === "target-exists";
+          this.streamJson(res, conflict ? 409 : 502, conflict ? "target-exists" : "sftp-rename-failed", `${remotePath}: ${error.message}`);
+        }
         return;
       }
       settled = true;

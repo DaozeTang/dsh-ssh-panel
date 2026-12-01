@@ -11,7 +11,7 @@
  * and the one bulk action ("0 字节") only targets records that carry no data.
  */
 import * as React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, Checkbox, EmptyState, ErrorNote, Icon, IconButton, TextInput, confirmAction, cx } from "../../ui/kit.jsx";
 import { readableLine, toReadableText } from "../../../shared/terminal-text.js";
 import { classifyLogLine, segmentLogText } from "./log-highlight.js";
@@ -38,10 +38,26 @@ export function LogsPane({ api }) {
   const [size, setSize] = useState(0);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
+  const [action, setAction] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [detailError, setDetailError] = useState(null);
+  const [listError, setListError] = useState(null);
+  const busy = action !== null || deleting;
+  const error = detailError ?? listError;
   const [selection, setSelection] = useState(() => new Set());
-  const loadSeq = useRef(0);
+  const detailRequest = useRef(0);
+  const listRequest = useRef(0);
+  const selectedId = useRef(null);
+  const lifetime = useRef(null);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => {
+      controller.abort();
+      detailRequest.current++;
+      listRequest.current++;
+    };
+  }, []);
   const rootRef = useRef(null);
   const bodyRef = useRef(null);
   // Below this width the list and the reader cannot share one row: the
@@ -60,69 +76,87 @@ export function LogsPane({ api }) {
     return () => observer.disconnect();
   }, []);
 
+  const selectLog = (log) => {
+    detailRequest.current++;
+    selectedId.current = log?.sessionId ?? null;
+    setSelected(log);
+    setContent("");
+    setSize(0);
+    setNextOffset(0);
+    setEof(true);
+    setQuery("");
+    setHits(null);
+    setDetailError(null);
+    setAction(null);
+  };
+
   const refresh = async () => {
-    setError(null);
+    const request = ++listRequest.current;
+    setListError(null);
     try {
       const value = await api.sessionLogList();
+      if (request !== listRequest.current) return;
+      const next = Array.isArray(value.logs) ? value.logs : [];
       setEnabled(value.enabled !== false);
-      setLogs(Array.isArray(value.logs) ? value.logs : []);
+      setLogs(next);
+      if (selectedId.current !== null && !next.some((log) => log.sessionId === selectedId.current)) selectLog(null);
     } catch (cause) {
-      setError(cause?.message ?? String(cause));
-      setLogs([]);
+      if (request !== listRequest.current) return;
+      setListError(cause?.message ?? String(cause));
+      setLogs((previous) => previous ?? []);
     }
   };
 
   useEffect(() => { void refresh(); }, []);
 
+  const startDetail = (kind) => {
+    setDetailError(null);
+    setAction(kind);
+    return ++detailRequest.current;
+  };
+
   const openLog = async (log, { offset = 0, append = false } = {}) => {
-    const seq = ++loadSeq.current;
-    setBusy(true);
-    setError(null);
+    if (!append) selectLog(log);
+    const request = startDetail("read");
     try {
       const value = await api.sessionLogRead(log.sessionId, offset, PAGE_BYTES);
-      if (seq !== loadSeq.current) return;
-      setSelected(log);
+      if (request !== detailRequest.current) return;
       setSize(value.size);
       setNextOffset(value.nextOffset);
       setEof(value.eof);
       const readable = toReadableText(value.data);
       setContent((previous) => (append ? previous + readable : readable));
-      if (!append) {
-        setHits(null);
-        // A replacement recording starts at its first line; appending
-        // ("继续加载") keeps the reader where it is.
-        if (bodyRef.current !== null) bodyRef.current.scrollTop = 0;
-      }
+      if (!append && bodyRef.current !== null) bodyRef.current.scrollTop = 0;
     } catch (cause) {
-      if (seq === loadSeq.current) setError(cause?.message ?? String(cause));
+      if (request === detailRequest.current) setDetailError(cause?.message ?? String(cause));
     } finally {
-      if (seq === loadSeq.current) setBusy(false);
+      if (request === detailRequest.current) setAction(null);
     }
   };
 
   const search = async () => {
-    if (selected === null || query.trim() === "") return;
-    setBusy(true);
-    setError(null);
+    if (selected === null || query.trim() === "" || busy) return;
+    const request = startDetail("search");
     try {
       const value = await api.sessionLogSearch(selected.sessionId, query.trim(), 200);
+      if (request !== detailRequest.current) return;
       setHits(Array.isArray(value.hits) ? value.hits.map((hit) => ({ ...hit, line: readableLine(hit.line) })) : []);
     } catch (cause) {
-      setError(cause?.message ?? String(cause));
+      if (request === detailRequest.current) setDetailError(cause?.message ?? String(cause));
     } finally {
-      setBusy(false);
+      if (request === detailRequest.current) setAction(null);
     }
   };
 
   const download = async () => {
     if (selected === null) return;
-    setBusy(true);
-    setError(null);
+    const request = startDetail("download");
     try {
       let offset = 0;
       let text = "";
       for (;;) {
         const value = await api.sessionLogRead(selected.sessionId, offset, 1024 * 1024);
+        if (request !== detailRequest.current) return;
         text += value.data;
         offset = value.nextOffset;
         if (value.eof || offset <= value.startOffset) break;
@@ -140,92 +174,47 @@ export function LogsPane({ api }) {
       // Safari cancels the download if the blob URL dies in the same task.
       setTimeout(() => URL.revokeObjectURL(url), 0);
     } catch (cause) {
-      setError(cause?.message ?? String(cause));
+      if (request === detailRequest.current) setDetailError(cause?.message ?? String(cause));
     } finally {
-      setBusy(false);
+      if (request === detailRequest.current) setAction(null);
     }
   };
 
-  const forget = async (log) => {
-    const confirmed = await confirmAction({
-      message: t(`删除会话日志 ${log.sessionId}？此操作不可恢复。`),
-      confirmLabel: t("删除"),
-      danger: true
-    });
-    if (!confirmed) return;
-    setBusy(true);
-    try {
-      await api.sessionLogDelete(log.sessionId);
-      setSelection((previous) => {
-        if (!previous.has(log.sessionId)) return previous;
-        const next = new Set(previous);
-        next.delete(log.sessionId);
-        return next;
-      });
-      if (selected?.sessionId === log.sessionId) {
-        setSelected(null);
-        setContent("");
-        setHits(null);
-      }
-      await refresh();
-    } catch (cause) {
-      setError(cause?.message ?? String(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const deleteSelected = async () => {
-    const ids = (logs ?? []).map((log) => log.sessionId).filter((sessionId) => selection.has(sessionId));
-    if (ids.length === 0) return;
-    const confirmed = await confirmAction({
-      message: t(`删除所选 ${ids.length} 条会话日志？此操作不可恢复。`),
-      confirmLabel: t("删除"),
-      danger: true
-    });
-    if (!confirmed) return;
-    setBusy(true);
-    setError(null);
+  const deleteLogs = async (ids, message) => {
+    const { signal } = lifetime.current;
+    const confirmed = await confirmAction({ message, confirmLabel: t("删除"), danger: true, signal });
+    if (!confirmed || signal.aborted) return;
+    setDeleting(true);
+    const removed = new Set();
     let failure = null;
     try {
-      for (const sessionId of ids) {
+      for (const id of ids) {
         try {
-          await api.sessionLogDelete(sessionId);
+          await api.sessionLogDelete(id);
+          removed.add(id);
+          if (!signal.aborted && selectedId.current === id) selectLog(null);
         } catch (cause) {
-          failure = failure ?? cause;
+          failure ??= cause;
         }
       }
-      setSelection(new Set());
-      if (selected !== null && ids.includes(selected.sessionId)) {
-        setSelected(null);
-        setContent("");
-        setHits(null);
-      }
+      if (signal.aborted) return;
+      setSelection((previous) => new Set([...previous].filter((id) => !removed.has(id))));
+      setLogs((previous) => previous?.filter((log) => !removed.has(log.sessionId)) ?? []);
       await refresh();
-      if (failure !== null) setError(failure?.message ?? String(failure));
+      if (!signal.aborted && failure !== null) setListError(failure?.message ?? String(failure));
     } finally {
-      setBusy(false);
+      if (!signal.aborted) setDeleting(false);
     }
   };
 
-  const pruneEmpty = async () => {
+  const forget = (log) => deleteLogs([log.sessionId], t(`删除会话日志 ${log.sessionId}？此操作不可恢复。`));
+  const deleteSelected = () => {
+    const ids = (logs ?? []).map((log) => log.sessionId).filter((id) => selection.has(id));
+    if (ids.length > 0) return deleteLogs(ids, t(`删除所选 ${ids.length} 条会话日志？此操作不可恢复。`));
+  };
+  const pruneEmpty = () => {
     const empty = (logs ?? []).filter((log) => log.bytes === 0);
-    if (empty.length === 0) return;
-    const confirmed = await confirmAction({
-      message: t(`删除 ${empty.length} 条 0 字节的会话日志？`),
-      confirmLabel: t("删除"),
-      danger: true
-    });
-    if (!confirmed) return;
-    setBusy(true);
-    try {
-      for (const log of empty) await api.sessionLogDelete(log.sessionId);
-      await refresh();
-    } catch (cause) {
-      setError(cause?.message ?? String(cause));
-    } finally {
-      setBusy(false);
-    }
+    if (empty.length > 0) return deleteLogs(empty.map((log) => log.sessionId), t(`删除 ${empty.length} 条 0 字节的会话日志？`));
   };
 
   const allSelected = (logs?.length ?? 0) > 0 && (logs ?? []).every((log) => selection.has(log.sessionId));
@@ -236,11 +225,7 @@ export function LogsPane({ api }) {
     return next;
   });
 
-  const closeDetail = () => {
-    setSelected(null);
-    setContent("");
-    setHits(null);
-  };
+  const closeDetail = () => selectLog(null);
   const listVisible = selected === null || !narrow;
   const selectionActive = selection.size > 0;
 
@@ -323,7 +308,7 @@ export function LogsPane({ api }) {
                     </div>
                   </div>
                   <div className="sp-row__actions">
-                    <IconButton icon="trash-outline" label={t("删除")} size="sm" danger onClick={(event) => { event.stopPropagation(); void forget(log); }} />
+                    <IconButton icon="trash-outline" label={t("删除")} size="sm" danger disabled={deleting} onClick={(event) => { event.stopPropagation(); void forget(log); }} />
                   </div>
                 </div>
               ))}
@@ -348,7 +333,15 @@ export function LogsPane({ api }) {
                 <TextInput
                   size="sm"
                   value={query}
-                  onChange={(event) => setQuery(event.target.value)}
+                  onChange={(event) => {
+                    if (action === "search") {
+                      detailRequest.current++;
+                      setAction(null);
+                    }
+                    setDetailError(null);
+                    setHits(null);
+                    setQuery(event.target.value);
+                  }}
                   onKeyDown={(event) => { if (event.key === "Enter") void search(); }}
                   placeholder={t("在日志里搜索")}
                   style={{ flex: 1, minWidth: 0 }}
@@ -380,7 +373,7 @@ export function LogsPane({ api }) {
                 style={{ flex: 1, minHeight: 0, overflow: "auto", padding: 10, whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.65 }}
               >
                 {segments.length === 0
-                  ? <span className="sp-quiet">{t("这条记录是空的。")}</span>
+                  ? <span className="sp-quiet">{action === "read" ? t("加载中…") : t("这条记录是空的。")}</span>
                   : segments.map((segment, index) => (
                       <span key={index} className={segment.kind === "error" ? "sp-log-line--error" : segment.kind === "warning" ? "sp-log-line--warn" : undefined}>
                         {segment.text}

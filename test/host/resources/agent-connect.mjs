@@ -104,7 +104,7 @@ function connection(id, overrides = {}) {
   assert.equal(offResult.ok, true);
   assert.equal(offResult.value.resources, undefined, "with the switch off the agent sees no saved resources");
 
-  const on = makeService({ agentAutoConnect: true, connections: [["c1", connection("c1", { profileId: "22222222-2222-2222-2222-222222222222" })]] });
+  const on = makeService({ agentAutoConnect: true, connections: [["c1", connection("c1", PROFILES[1])]] });
   const onResult = await on.list();
   assert.equal(onResult.ok, true);
   assert.deepEqual(
@@ -257,7 +257,7 @@ function connection(id, overrides = {}) {
     assert.equal(request.profileId, "11111111-1111-1111-1111-111111111111");
     assert.equal(request.reuseExisting, true, "an already-open connection for the same resource is reused, not duplicated");
     // connectInternal always registers the live record before returning.
-    service.connections.set("new-1", connection("new-1", { profileId: "11111111-1111-1111-1111-111111111111", sessions: new Set() }));
+    service.connections.set("new-1", connection("new-1", { ...PROFILES[0], sessions: new Set() }));
     return { ok: true, value: { connectionId: "new-1", host: "dev.example.test", port: 22, username: "deploy" } };
   };
   service.openSession = async (request) => {
@@ -285,7 +285,7 @@ function connection(id, overrides = {}) {
   // Already-connected resource: reused, and no duplicate terminal is opened.
   const reuseService = makeService({
     agentAutoConnect: true,
-    connections: [["live-1", connection("live-1", { profileId: "33333333-3333-3333-3333-333333333333" })]]
+    connections: [["live-1", connection("live-1", PROFILES[2])]]
   });
   reuseService.activeConnectionId = null;
   reuseService.profileConnect = async () => ({ ok: true, value: { connectionId: "live-1", host: "10.1.0.1", port: 22, username: "root" } });

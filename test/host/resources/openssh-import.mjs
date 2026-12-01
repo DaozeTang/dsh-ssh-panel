@@ -66,6 +66,31 @@ test("OpenSSH import previews inherited settings, keeps all jumps and skips dupl
   assert.equal((await call(request)).value.imported.created, 0);
   assert.equal(profiles.size, 3);
 
+  await writeFile(path, [
+    "Host a", "  HostName a.example.test", "  StrictHostKeyChecking yes",
+    "Host strict-app", "  ProxyJump a", "  StrictHostKeyChecking yes",
+    "Host pending", "  StrictHostKeyChecking ask",
+    "Host via-pending", "  ProxyJump pending",
+    "Host disabled", "  StrictHostKeyChecking no",
+    "Host inherited", "Host *", "  StrictHostKeyChecking accept-new", "  User deploy", "  Port 2222"
+  ].join("\n"));
+  const policies = (await call({})).value.preview;
+  const select = (names, extra = {}) => call({ selection: { fingerprint: policies.fingerprint, groupId: null, names, ...extra } });
+  assert.equal(policies.entries.find((entry) => entry.name === "strict-app").hostKeyMode, "verify");
+  assert.equal(policies.entries.find((entry) => entry.name === "inherited").hostKeyMode, "accept-new");
+  assert.equal(policies.entries.find((entry) => entry.name === "disabled").hostKeyMode, null);
+  assert.equal((await select(["strict-app"])).value.imported.created, 0, "saved jump with weaker policy cannot stand in");
+  profiles.get("a").hostKeyMode = "verify";
+  assert.equal((await select(["strict-app"])).value.imported.created, 1);
+  assert.equal(profiles.get("strict-app").hostKeyMode, "verify");
+  const blocked = (await select(["pending", "via-pending"])).value.imported;
+  assert.equal(blocked.created, 0);
+  assert.deepEqual(blocked.details.find((item) => item.name === "pending").items, ["StrictHostKeyChecking=ask"]);
+  assert.equal((await select(["pending", "via-pending", "disabled"], { fallbackHostKeyMode: "verify" })).value.imported.created, 3);
+  assert.equal(profiles.get("pending").hostKeyMode, "verify");
+  assert.equal(profiles.get("disabled").hostKeyMode, "verify");
+  assert.deepEqual(profiles.get("via-pending").proxyJump, [{ profileId: "pending" }]);
+
   await writeFile(path, Array.from({ length: 500 }, (_, index) => `Host server-${index}`).join("\n"));
   const entries = await scanOpenSshConfig({ home });
   assert.equal(entries.length, 500);

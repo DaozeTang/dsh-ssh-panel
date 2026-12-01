@@ -10,6 +10,7 @@ import { isIdentMismatchError, withRepairedBanner } from "../ssh/banner.js";
 import { createAuthTracker, makeAuthHandler, classifyConnectFailure, formatConnectFailure, wasAuthCut } from "../ssh/auth.js";
 import { applyAgentForwarding } from "../ssh/agent.js";
 import { decideHostKey, keyFingerprint, blobAlgorithm, DEFAULT_HOST_KEY_MODE } from "../ssh/hostkey.js";
+import { profileRouteChanged } from "../resources/profile-connection.js";
 import { noConnectionGuidance } from "../resources/agent-connect.js";
 import { sharedCredentialRefs, profileCredentialRefs } from "./models.js";
 import { KEEPALIVE_INTERVAL_MS, KEEPALIVE_COUNT_MAX, CONNECT_RETRIES, MAX_CONNECTIONS, LEGACY_VRP_ALGORITHMS, isKexMismatchError, RECONNECT_BASE_DELAY_MS, RECONNECT_MAX_DELAY_MS, RECONNECT_MAX_ATTEMPTS, RECONNECT_WAIT_MS } from "./constants.js";
@@ -47,7 +48,7 @@ export const withConnections = (Base) => class extends Base {
     return this.connectInternal(resolvedRequest);
   }
 
-  async connectInternal(request, profileId = undefined, { activate = true } = {}) {
+  async connectInternal(request, profileId = undefined, { activate = true, ephemeralProfileRoute = false, requireSavedRoute = false } = {}) {
     // Bound how many transports one plugin instance holds. Every live record
     // keeps a TCP socket, keepalive timers, an optional jump chain and up to
     // MAX_SESSIONS_PER_CONNECTION PTYs; a runaway agent loop or one forgotten
@@ -98,6 +99,8 @@ export const withConnections = (Base) => class extends Base {
       username: connectConfig.username,
       name: request.name,
       profileId,
+      // A one-off jump override or a short-lived batch connection belongs to its caller.
+      ephemeralProfileRoute,
       sessions: new Set(),
       // sessionId -> the DSH conversation that owns it. Terminal ownership is
       // what keeps two chats from sharing one shell (see terminal-owner.js).
@@ -166,6 +169,11 @@ export const withConnections = (Base) => class extends Base {
     if (!connected.ok) {
       this.connections.delete(id);
       return connected;
+    }
+    // A saved target or jump may have been edited while the handshake was pending.
+    if (requireSavedRoute && !this.reusableProfileConnection(profileId, [record])) {
+      if (record.sessions.size === 0) await this.disconnect({ connectionId: id });
+      return { ok: false, error: profileRouteChanged() };
     }
     const value = {
       connectionId: id,
@@ -718,33 +726,6 @@ export const withConnections = (Base) => class extends Base {
   }
 
   /**
-   * Stop every listener routed through this SSH connection. Closing a
-   * net.Server stops accepting new connections without touching sockets
-   * already piped to channels (those die with the SSH client); remote-forward
-   * tunnels have no listener — the server side dies with the transport — so
-   * only the tcp-connection bridge is detached.
-   *
-   * A tunnel does NOT survive its transport: the local listener is closed here
-   * and the live handles are dropped with the map, which is also why
-   * scheduleReconnect has no "restore" pass. Reconnecting does not resurrect a
-   * forward; the operator (or the model) starts a new one.
-   */
-  closeConnectionTunnels(conn) {
-    for (const tunnel of conn.tunnels.values()) {
-      if (tunnel.bridgeInfo?.bridge) {
-        try { conn.client?.removeListener("tcp connection", tunnel.bridgeInfo.bridge); } catch {}
-      }
-      if (tunnel.server) {
-        try { tunnel.server.close(() => {}); } catch {}
-        // A server-level error during/after close must not find zero
-        // listeners — that throws and kills the host (#32).
-        try { tunnel.server.on("error", () => {}); } catch {}
-      }
-    }
-    conn.tunnels.clear();
-  }
-
-  /**
    * The transport died under us (idle NAT drop, network blip, server reset).
    * Mark the record dead, retire its shell sessions and SFTP channel, then
    * schedule a transparent reconnect so later operations self-heal instead of
@@ -779,7 +760,7 @@ export const withConnections = (Base) => class extends Base {
     }
     record.sessions.clear();
     record.ownerIndex = new Map();
-    record.openQueue = Promise.resolve();
+    // Pending terminal opens and owner closes remain ordered across a reconnect.
     record.ttyQueue = Promise.resolve();
     // A new transport gets a fresh exec-channel verdict: a silent probe on the
     // old link must not keep routing this connection to the interactive

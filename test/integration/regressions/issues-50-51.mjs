@@ -47,7 +47,10 @@ test("bound workspace resolves the record id rather than a missing connectionId"
   const service = Object.create(SshPanelService.prototype);
   service.sessionDirectoryOf = () => "/work";
   service.remoteBindingFor = () => ({ record: { workspacePath: "/work", remotePath: "/srv", profileId: "p" }, relative: "" });
-  service.requireRemoteWorkspaceConnection = async () => ({ id: "bound" });
+  const bound = { id: "bound", profileId: "p", host: "example", username: "ops" };
+  service.connections = new Map([[bound.id, bound]]);
+  service.profileTable = new Map([["p", { host: "example", username: "ops" }]]);
+  service.requireRemoteWorkspaceConnection = async () => bound;
   service.assertRemoteWorkspaceTarget = async () => {};
   const result = await service.resolveRemoteToolPath({ path: "a" }, {});
   assert.equal(result.connectionId, "bound");

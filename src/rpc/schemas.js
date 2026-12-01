@@ -112,6 +112,8 @@ export {
 
 export {
   changeDirectoryRequestSchema,
+  closeOwnerTabRequestSchema,
+  closeOwnerTabResultSchema,
   closeSessionRequestSchema,
   closeSessionResultSchema,
   openSessionRequestSchema,

@@ -6,30 +6,47 @@
  * close. Escape, the scrim and the 关闭 button all land on the same guard so a
  * stray key can never drop the buffer silently.
  */
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { MAX_EDITABLE_BYTES, changedLineRegions, decodeEditableText, encodeEditableText } from "../file-editor.js";
 import { confirmAction } from "../../../ui/kit.jsx";
 import { formatBytes } from "../../../core/format.js";
-import { joinPath } from "../path-utils.js";
 import { t } from "../../../../i18n/core.js";
 
-export function useEditor({ api, connectionId, connectionRef, cwd, cwdRef, load, setBusy, setError }) {
+export function useEditor({ api, connectionId, cwdRef, load, setError }) {
   const [editing, setEditing] = useState(null);
   const [previewChanges, setPreviewChanges] = useState(false);
   const [editorBusy, setEditorBusy] = useState(false);
 
-  /** Read one remote file into the text editor, refusing binaries and big files. */
-  const openEditor = async (entry) => {
-    const path = joinPath(cwd, entry.name);
-    setBusy(true);
+  const [saveError, setSaveError] = useState(null);
+  const [opening, setOpening] = useState(false);
+  const openSequence = useRef(0);
+
+  useLayoutEffect(() => {
+    setEditing(null);
+    setEditorBusy(false);
+    setOpening(false);
+  }, [connectionId]);
+
+  /** Use the connection and path captured when this row menu opened. */
+  const openEditor = async ({ entry, connectionId, path, signal }) => {
+    if (signal.aborted) return;
+    const seq = ++openSequence.current;
+    const current = () => !signal.aborted && seq === openSequence.current;
+    setOpening(true);
     setError(null);
     try {
       const stat = await api.sftpStat(connectionId, path).catch(() => null);
+      if (!current()) return;
       if (stat?.size > MAX_EDITABLE_BYTES) {
-        setError(t(`文件 ${formatBytes(stat.size)} 超过 ${MAX_EDITABLE_BYTES / 1024 / 1024} MB 的编辑上限，请下载后编辑`));
+        setError(t(`文件 ${formatBytes(stat.size)} 超过 ${MAX_EDITABLE_BYTES / 1024 / 1024} MiB 的编辑上限，请下载后编辑`));
         return;
       }
-      const file = await api.sftpReadFile(connectionId, path, MAX_EDITABLE_BYTES + 1);
+      const file = await api.sftpEditorRead(connectionId, path);
+      if (!current()) return;
+      if (file.path !== path || file.truncated !== false || file.bytes !== file.data.length || file.bytes < stat?.size) {
+        setError(t("文件读取不完整，请下载后编辑"));
+        return;
+      }
       const decoded = decodeEditableText(file.data);
       if (!decoded.ok) {
         setError(t(`${entry.name}：${decoded.reason}`));
@@ -37,6 +54,7 @@ export function useEditor({ api, connectionId, connectionRef, cwd, cwdRef, load,
       }
       setEditing({
         path,
+        signal,
         text: decoded.text,
         original: decoded.text,
         originalBytes: file.data,
@@ -44,28 +62,29 @@ export function useEditor({ api, connectionId, connectionRef, cwd, cwdRef, load,
         bytes: file.data.length,
         mtime: stat?.mtime ?? entry.mtime ?? null
       });
+      setSaveError(null);
       setPreviewChanges(false);
     } catch (err) {
-      setError(t(`打开失败：${err?.message ?? String(err)}`));
+      if (current()) setError(t(`打开失败：${err?.message ?? String(err)}`));
     } finally {
-      setBusy(false);
+      if (current()) setOpening(false);
     }
   };
 
   const saveEditor = async () => {
-    if (!editing) return;
+    if (!editing || editorBusy || editing.signal.aborted) return;
     setEditorBusy(true);
-    setError(null);
+    setSaveError(null);
     try {
       const replacement = encodeEditableText(editing.text);
       await api.sftpEditorSave(connectionId, editing.path, editing.originalBytes, replacement);
-      if (connectionRef.current !== connectionId) return;
+      if (editing.signal.aborted) return;
       setEditing(null);
       load(cwdRef.current);
     } catch (err) {
-      setError(t(`保存失败：${err?.message ?? String(err)}`));
+      if (!editing.signal.aborted) setSaveError(t(`保存失败：${err?.message ?? String(err)}`));
     } finally {
-      setEditorBusy(false);
+      if (!editing.signal.aborted) setEditorBusy(false);
     }
   };
 
@@ -85,14 +104,15 @@ export function useEditor({ api, connectionId, connectionRef, cwd, cwdRef, load,
       message: t("修改还没有保存，关闭编辑器会丢弃这些修改。"),
       confirmLabel: t("放弃修改"),
       cancelLabel: t("继续编辑"),
-      danger: true
+      danger: true,
+      signal: editing.signal
     });
-    if (confirmed) setEditing(null);
+    if (confirmed && !editing.signal.aborted) setEditing(null);
   };
 
   const changes = editing && previewChanges ? changedLineRegions(editing.original, editing.text) : null;
   const setText = (text) => setEditing({ ...editing, text });
   const togglePreview = () => setPreviewChanges(!previewChanges);
 
-  return { editing, previewChanges, editorBusy, changes, openEditor, saveEditor, closeEditor, setText, togglePreview };
+  return { editing, opening, saveError, previewChanges, editorBusy, changes, openEditor, saveEditor, closeEditor, setText, togglePreview };
 }

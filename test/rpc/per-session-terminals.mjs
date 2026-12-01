@@ -57,6 +57,7 @@ function attach(service, connectionId = "c1") {
     username: "root",
     sessions: new Set(),
     ownerIndex: new Map(),
+    tunnels: new Map(),
     openQueue: Promise.resolve(),
     execPolicyOverrides: new Map(),
     dead: false,
@@ -243,6 +244,7 @@ const open = (service, sessionId, extra = {}) => service.openSession({ connectio
 {
   const service = makeService();
   const { conn, streams } = attach(service);
+  conn.profileId = PROFILE_ID;
   service.agentAutoConnect = true;
   service.profileTable = {
     get: (id) => (id === PROFILE_ID ? { name: "dev", host: "192.0.2.10", port: 22, username: "root" } : undefined),
@@ -291,6 +293,29 @@ const open = (service, sessionId, extra = {}) => service.openSession({ connectio
   assert.notEqual(prepared.session.id, raw.value.sessionId, "terminal_open opens a fresh shell after a takeover");
   assert.equal(prepared.reused, false);
   assert.equal(streams.length, 2, "the person's shell is left alone");
+}
+
+// Opening and closing a server tab share the same transport queue.
+{
+  const service = makeService();
+  const { streams } = attach(service);
+  await open(service, "A");
+  await open(service, "A", { forceNew: true });
+  const openingB = open(service, "B");
+  const closingA = service.closeOwnerTab({ connectionId: "c1", sessionId: "A" });
+  const b = await openingB;
+  assert.equal(b.ok, true);
+  assert.deepEqual((await closingA).value, { closed: 2, disconnected: false });
+  assert.deepEqual(streams.map((stream) => stream.ended), [true, true, false]);
+  assert.equal(service.sessions.get(b.value.sessionId).ownerSessionId, "B");
+  assert.deepEqual((await service.closeOwnerTab({ connectionId: "c1", sessionId: "A" })).value, { closed: 0, disconnected: false });
+  const lastClose = service.closeOwnerTab({ connectionId: "c1", sessionId: "B" });
+  const afterClose = open(service, "C");
+  assert.deepEqual((await lastClose).value, { closed: 1, disconnected: true });
+  assert.equal((await afterClose).ok, false, "a queued open cannot revive a disconnected record");
+  assert.equal(service.connections.size, 0);
+  assert.equal(streams.length, 3);
+  assert.deepEqual((await service.closeOwnerTab({ connectionId: "c1", sessionId: "B" })).value, { closed: 0, disconnected: false });
 }
 
 console.log("per-session terminals: ownership, adoption, isolation, exec mirror, target, lifecycle, cap: passed");

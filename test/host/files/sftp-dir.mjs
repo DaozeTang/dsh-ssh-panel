@@ -111,6 +111,9 @@ function makeFakeSftp() {
   const sftp = {
     files,
     dirs,
+    modes: new Map(),
+    lstat(path, cb) { this.stat(path, cb); },
+    chmod(path, mode, cb) { this.modes.set(path, mode); cb(null); },
     mkdir(path, cb) {
       if (dirs.has(path)) return cb(new Error("Failure"));
       const { parent } = split(path);
@@ -120,8 +123,8 @@ function makeFakeSftp() {
     },
     stat(path, cb) {
       if (dirs.has(path)) return cb(null, { mode: modeDir, size: 0 });
-      if (files.has(path)) return cb(null, { mode: modeFile, size: files.get(path).length });
-      cb(new Error("not found"));
+      if (files.has(path)) return cb(null, { mode: 0o100000 | (this.modes.get(path) ?? 0o644), size: files.get(path).length });
+      cb(Object.assign(new Error("not found"), { code: 2 }));
     },
     readdir(path, cb) {
       if (!dirs.has(path)) return cb(new Error("not found"));
@@ -139,7 +142,8 @@ function makeFakeSftp() {
       }
       cb(null, [...names.values()]);
     },
-    createWriteStream(path) {
+    createWriteStream(path, { mode }) {
+      this.modes.set(path, mode);
       const chunks = [];
       const ws = new Writable({
         write(chunk, _enc, done) {
@@ -161,6 +165,8 @@ function makeFakeSftp() {
       if (!files.has(from)) return cb(new Error("not found"));
       files.set(to, files.get(from));
       files.delete(from);
+      this.modes.set(to, this.modes.get(from));
+      this.modes.delete(from);
       cb(null);
     },
     unlink(path, cb) {
@@ -202,6 +208,7 @@ test("sftpUploadDir creates the remote tree and reports per-file failures", asyn
     assert.equal(value.failed.length, 0);
     assert.ok(value.directories >= 2, "root and sub are counted");
     assert.deepEqual(fakeSftp.files.get("/opt/app/a.txt").toString(), "alpha");
+    assert.equal(fakeSftp.modes.get("/opt/app/a.txt"), 0o600);
     assert.equal(fakeSftp.files.get("/opt/app/sub/big.bin").length, 600 * 1024);
   } finally {
     await rm(localRoot, { recursive: true, force: true });
@@ -302,9 +309,7 @@ test("a download the server cut short is reported, not counted as a finished fil
     fakeSftp.dirs.add("/data");
     fakeSftp.files.set("/data/ok.txt", Buffer.from("intact"));
     fakeSftp.files.set("/data/short.txt", Buffer.from("0123456789"));
-    // The walk lists 10 bytes; the channel then delivers 4 and ends without an
-    // error, which is exactly what a transfer killed mid-stream looks like:
-    // the commit rename succeeds and the file looks finished.
+    // The listing advertises 10 bytes, but the channel ends cleanly after four.
     const realCreateReadStream = fakeSftp.createReadStream;
     fakeSftp.createReadStream = (remotePath) => (remotePath === "/data/short.txt"
       ? Readable.from([Buffer.from("0123")])

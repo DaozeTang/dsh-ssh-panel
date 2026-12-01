@@ -27,7 +27,7 @@ async function until(predicate, label) {
 
 /** Every temporary file this feature leaves behind, in the download root. */
 function leftoverTemps(dir) {
-  return readdirSync(dir).filter((name) => name.includes(".dsh-dl-"));
+  return readdirSync(dir).filter((name) => name !== "keep.txt");
 }
 
 /** One-file remote tree whose read stream the test drives by hand. */
@@ -112,6 +112,24 @@ function fixture() {
     assert.match(result.value.failed[0].error, /network reset/);
     assert.equal(readFileSync(f.destination, "utf8"), "precious", "a failed transfer never truncates the destination");
     assert.deepEqual(leftoverTemps(f.localRoot), [], "the partial file is removed");
+  } finally {
+    f.cleanup();
+  }
+}
+
+// A clean but premature EOF also preserves an existing local destination.
+{
+  const f = fixture();
+  try {
+    const pending = f.run(undefined);
+    f.source.end("short");
+    const result = await pending;
+    assert.equal(result.ok, true, result.error?.message);
+    assert.equal(result.value.files, 0);
+    assert.equal(result.value.failed.length, 1);
+    assert.match(result.value.failed[0].error, /incomplete download/);
+    assert.equal(readFileSync(f.destination, "utf8"), "precious");
+    assert.deepEqual(leftoverTemps(f.localRoot), []);
   } finally {
     f.cleanup();
   }

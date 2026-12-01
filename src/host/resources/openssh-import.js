@@ -247,6 +247,12 @@ export async function scanOpenSshConfig({ home = homedir(), username = userInfo(
     const jump = settings.get("proxyjump") ?? "none";
     const hops = jump.toLowerCase() === "none" ? [] : jump.split(",");
     const proxy = settings.get("proxycommand");
+    const strictHostKeyChecking = settings.get("stricthostkeychecking")?.toLowerCase() ?? null;
+    // OpenSSH permits changed keys with restrictions in no/off mode. DSH off
+    // has no such restrictions, and DSH has no interactive ask equivalent.
+    let hostKeyMode = null;
+    if (strictHostKeyChecking === null || strictHostKeyChecking === "accept-new") hostKeyMode = "accept-new";
+    else if (strictHostKeyChecking === "yes" || strictHostKeyChecking === "true") hostKeyMode = "verify";
     const issues = [];
     if (!host || host.length > 255 || /[%\s]/.test(host)) issues.push("HostName");
     if (!user || user.length > 128 || /[%\s]/.test(user)) issues.push("User");
@@ -266,6 +272,8 @@ export async function scanOpenSshConfig({ home = homedir(), username = userInfo(
       username: user,
       port: validPort ? port : 22,
       hops,
+      strictHostKeyChecking,
+      hostKeyMode,
       issues,
       unsupported: issues.length > 0,
       authKind,

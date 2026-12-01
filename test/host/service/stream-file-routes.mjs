@@ -114,10 +114,19 @@ console.log("stream routes: archive namespace guard passed");
 
 // A browser upload must never truncate or delete an existing destination when
 // the request is cancelled. Only a completed temporary file may replace it.
-async function uploadFixture(cancel, concurrentTarget = false) {
-  const files = concurrentTarget ? new Map() : new Map([["/data/config", Buffer.from("original")]]);
+async function uploadFixture({ cancel = false, concurrentTarget = false, originalMode = 0o600, rejectChmod = false, lostReply = false } = {}) {
+  const uploadId = "3d706ab7-640f-49bf-9a09-6bce2a82110a";
+  let acknowledge;
+  const files = new Map();
+  const modes = new Map();
+  if (!concurrentTarget && originalMode !== null) {
+    files.set("/data/config", Buffer.from("original"));
+    modes.set("/data/config", originalMode);
+  }
   const sftp = {
-    createWriteStream(path) {
+    createWriteStream(path, options) {
+      assert.equal(options.mode, 0o600, "write privately before materializing the replacement");
+      modes.set(path, options.mode);
       const stream = new Writable({
         write(chunk, _encoding, callback) {
           files.set(path, Buffer.concat([files.get(path) ?? Buffer.alloc(0), chunk]));
@@ -129,10 +138,15 @@ async function uploadFixture(cancel, concurrentTarget = false) {
     },
     stat(path, callback) { callback(files.has(path) ? null : new Error("missing"), files.has(path) ? { size: files.get(path).length } : undefined); },
     lstat(path, callback) {
-      if (files.has(path)) callback(null, { size: files.get(path).length });
+      if (files.has(path)) callback(null, { size: files.get(path).length, mode: 0o100000 | modes.get(path) });
       else callback(Object.assign(new Error("missing"), { code: 2 }));
     },
-    unlink(path, callback) { files.delete(path); callback(null); },
+    chmod(path, mode, callback) {
+      if (rejectChmod) return callback(new Error("chmod refused"));
+      modes.set(path, mode);
+      callback(null);
+    },
+    unlink(path, callback) { files.delete(path); modes.delete(path); callback(null); },
     rename(_from, to, callback) {
       assert.equal(concurrentTarget, true);
       // A different client creates the target after our final existence check.
@@ -144,7 +158,10 @@ async function uploadFixture(cancel, concurrentTarget = false) {
       if (!files.has(from)) return callback(new Error("temporary file missing"));
       files.set(to, files.get(from));
       files.delete(from);
-      callback(null);
+      modes.set(to, modes.get(from));
+      modes.delete(from);
+      if (lostReply) acknowledge = callback;
+      else callback(null);
     }
   };
   const service = Object.create(SshPanelService.prototype);
@@ -160,19 +177,41 @@ async function uploadFixture(cancel, concurrentTarget = false) {
     res.end = (body) => { end(body); resolve(); };
   });
   const url = new URL("http://localhost/ssh-panel/stream/file?path=%2Fdata%2Fconfig");
+  url.searchParams.set("uploadId", uploadId);
+  const status = (connectionId) => {
+    const responseBody = response();
+    service.handleStreamRoute({ method: "GET", url: `/ssh-panel/stream/upload-result?connectionId=${connectionId}&id=${uploadId}` }, responseBody);
+    return JSON.parse(responseBody.body);
+  };
   if (concurrentTarget) url.searchParams.set("overwrite", "false");
   await service.streamUploadFile(req, res, url, "c1");
   req.emit("data", Buffer.from("replacement"));
   if (cancel) req.emit("aborted");
   else req.emit("end");
-  await finished;
-  assert.equal(files.get("/data/config").toString(), cancel ? "original" : concurrentTarget ? "other client" : "replacement");
-  assert.equal([...files.keys()].some((path) => path.includes(".dsh-upload-")), false);
-  assert.equal(res.status, cancel ? 502 : concurrentTarget ? 409 : 200);
+  if (lostReply) {
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(status("c1").state, "committing");
+    res.destroy();
+    res.emit("close");
+    assert.equal(status("c1").state, "committing");
+    acknowledge(null);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(status("c2").error.code, "upload-result-unavailable");
+  } else await finished;
+  assert.equal(status("c1").state, cancel ? "cancelled" : rejectChmod || concurrentTarget ? "failed" : "done");
+  assert.equal(files.get("/data/config").toString(), cancel || rejectChmod ? "original" : concurrentTarget ? "other client" : "replacement");
+  assert.deepEqual([...files.keys()], ["/data/config"]);
+  if (!concurrentTarget) assert.equal(modes.get("/data/config"), originalMode ?? 0o600);
+  if (!lostReply) assert.equal(res.status, cancel || rejectChmod ? 502 : concurrentTarget ? 409 : 200);
   if (concurrentTarget) assert.equal(JSON.parse(res.body).error.code, "target-exists");
+  if (rejectChmod) assert.match(JSON.parse(res.body).error.message, /chmod refused/);
 }
 
-await uploadFixture(true);
-await uploadFixture(false);
-await uploadFixture(false, true);
+await uploadFixture({ cancel: true });
+await uploadFixture({ lostReply: true });
+await uploadFixture({ concurrentTarget: true });
+await uploadFixture({ originalMode: null });
+await uploadFixture({ originalMode: 0o600 });
+await uploadFixture({ originalMode: 0o755 });
+await uploadFixture({ originalMode: 0o755, rejectChmod: true });
 console.log("stream routes: cancelled upload preserves target; completed upload replaces it");

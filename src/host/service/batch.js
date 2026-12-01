@@ -104,17 +104,20 @@ export const withBatch = (Base) => class extends Base {
             // used to drop timedOut/truncated, so the panel drew a green check
             // for a host whose command was killed and whose tail was cut.
             const timedOut = r.value.timedOut === true;
+            const exitCode = r.value.exitCode ?? null;
+            let error = null;
+            if (timedOut) error = t(`命令在 ${Math.round(task.timeoutMs / 1000)} 秒内没有结束，已终止；上面是终止前收到的输出`);
+            else if (exitCode === null) error = t("未收到命令退出状态");
+            else if (exitCode !== 0) error = t(`命令退出码为 ${exitCode}`);
             results[index] = {
               profileId,
               name: r.value.name,
               host: r.value.host,
-              ok: !timedOut,
-              exitCode: r.value.exitCode,
+              ok: error === null,
+              exitCode,
               stdout: r.value.stdout,
               stderr: r.value.stderr,
-              error: timedOut
-                ? t(`命令在 ${Math.round(task.timeoutMs / 1000)} 秒内没有结束，已终止；上面是终止前收到的输出`)
-                : null,
+              error,
               timedOut,
               truncated: r.value.truncated === true
             };

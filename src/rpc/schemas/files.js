@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { resultSchema } from "./common.js";
+import { MAX_EDITABLE_BYTES } from "../../shared/editor-limit.js";
 
 // ── SFTP ────────────────────────────────────────────────────────────────────
 
@@ -64,9 +65,11 @@ export const sftpWriteResultSchema = resultSchema(
   z.object({ path: z.string(), bytes: z.number() })
 );
 
+const editorBase64 = z.string().max(4 * Math.ceil(MAX_EDITABLE_BYTES / 3));
+
 export const sftpEditorSaveRequestSchema = z.object({
   connectionId: z.string().optional(), path: z.string().min(1),
-  expected: z.string().max(14 * 1024 * 1024), data: z.string().max(14 * 1024 * 1024)
+  expected: editorBase64, data: editorBase64
 });
 export const sftpEditorSaveResultSchema = resultSchema(z.object({ bytes: z.number() }));
 
@@ -121,10 +124,11 @@ export const sftpRenameResultSchema = resultSchema(
   z.object({ from: z.string(), to: z.string() })
 );
 
+export const sftpTransferStatusSchema = z.enum(["running", "done", "failed", "cancelled", "unknown"]);
 export const sftpTransferListRequestSchema = z.object({ connectionId: z.string().min(1) });
 export const sftpTransferListResultSchema = resultSchema(z.object({ transfers: z.array(z.object({
   id: z.string(), connectionId: z.string(), source: z.string(), target: z.string(),
-  status: z.enum(["running", "done", "failed", "cancelled"]), total: z.number(), sent: z.number(), error: z.string()
+  status: sftpTransferStatusSchema, total: z.number(), sent: z.number(), error: z.string()
 })) }));
 export const sftpTransferCancelRequestSchema = z.object({ connectionId: z.string().min(1), id: z.string().min(1) });
 export const sftpTransferCancelResultSchema = resultSchema(z.object({ cancelled: z.boolean() }));

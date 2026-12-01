@@ -1009,6 +1009,8 @@
 .sp-pane__actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .sp-tunnel__kind { flex: none; white-space: nowrap; }
 .sp-tunnel__addr { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-terminal-picker { display: flex; align-items: center; gap: 4px; padding: 4px 8px; }
+.sp-terminal-picker .sp-select { flex: 1; min-width: 0; height: var(--sp-control-h-sm); }
 .sp-pane { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
 
 .sp-pad { padding: 16px; }

@@ -35,7 +35,7 @@ assert.match(source, /const bodyRef = useRef\(null\)/, "the reader is reachable 
 assert.match(source, /append \? previous \+ readable : readable/, "继续加载 appends instead of replacing");
 assert.match(
   source,
-  /if \(!append\) \{[\s\S]{0,240}bodyRef\.current\.scrollTop = 0;/,
+  /if \(!append && bodyRef\.current !== null\) bodyRef\.current\.scrollTop = 0;/,
   "a replacement recording opens at its first line, while appending keeps the offset"
 );
 

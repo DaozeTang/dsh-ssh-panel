@@ -1,11 +1,12 @@
 import { open } from "node:fs/promises";
+import { PRIVATE_REMOTE_FILE_MODE } from "./sftp-write.js";
 
 const CHUNK_BYTES = 32 * 1024;
 const WINDOW = 64;
 const IDLE_MS = 30000;
 
 /** Write bounded, independent blocks. Report only a contiguous acknowledged prefix. */
-export async function uploadPipeline(sftp, localPath, remotePath, { signal, onProgress, start = 0, chunkBytes = CHUNK_BYTES, window = WINDOW, idleMs = IDLE_MS, scheduleWrite = (write) => write() } = {}) {
+export async function uploadPipeline(sftp, localPath, remotePath, { signal, onProgress, start = 0, existingPartial = start > 0, chunkBytes = CHUNK_BYTES, window = WINDOW, idleMs = IDLE_MS, scheduleWrite = (write) => write() } = {}) {
   const local = await open(localPath, "r");
   let remote;
   let timer;
@@ -33,7 +34,7 @@ export async function uploadPipeline(sftp, localPath, remotePath, { signal, onPr
       const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("SFTP upload stalled")), idleMs); });
       try { return await Promise.race([promise, cancelled, deadline]); } finally { clearTimeout(timer); }
     };
-    const opening = call("open", remotePath, start > 0 ? "r+" : "w");
+    const opening = call("open", remotePath, start > 0 ? "r+" : "w", PRIVATE_REMOTE_FILE_MODE);
     try {
       remote = await bounded(opening);
     } catch (error) {
@@ -42,6 +43,9 @@ export async function uploadPipeline(sftp, localPath, remotePath, { signal, onPr
       void opening.then((handle) => { try { sftp.close(handle, () => {}); } catch {} }, () => {});
       throw error;
     }
+    // OPEN mode only applies to new files. Older checkpoints and a partial
+    // left after a refused rename may already have broader permissions.
+    if (existingPartial) await bounded(call("chmod", remotePath, PRIVATE_REMOTE_FILE_MODE));
     let next = start;
     let committed = start;
     const completed = new Map();

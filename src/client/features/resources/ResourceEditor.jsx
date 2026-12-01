@@ -1,4 +1,5 @@
 import * as React from "react";
+import { recordSave } from "./create-record.js";
 import { useRef, useState } from "react";
 import { Button, Checkbox, Dialog, ErrorNote, Field, IconButton, Notice, SegmentedControl, Select, TextArea, TextInput } from "../../ui/kit.jsx";
 import { privateKeyProblem } from "../connect/pemkey.js";
@@ -11,6 +12,8 @@ export function ResourceEditor({ initial, groups, profiles, sharedCredentials = 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const keyFileInput = useRef(null);
+  const saveController = useRef(null);
+  saveController.current ??= recordSave(api, "profile", initial?.profileId);
   // Two tabs instead of one ever-growing form: 基本 carries the coordinates and
   // credentials, 高级选项 the rarely-touched knobs. The dialog always opens on
   // 基本 — an editor that jumps tabs based on what is configured feels random.
@@ -36,6 +39,17 @@ export function ResourceEditor({ initial, groups, profiles, sharedCredentials = 
     }
   };
 
+  const cancel = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await saveController.current.discard();
+      onClose();
+    } catch (cause) {
+      setError(cause?.message ?? String(cause));
+    } finally { setBusy(false); }
+  };
+
   const submit = async () => {
     if (!form.name.trim() || !form.host.trim() || !form.username.trim()) {
       setError(t("请填写名称、主机和用户名"));
@@ -55,15 +69,14 @@ export function ResourceEditor({ initial, groups, profiles, sharedCredentials = 
       // A truncated paste is the most common way a saved key ends up
       // "valid-looking but rejected by the server": catch it before anything
       // is persisted instead of surfacing later as a bare auth failure.
-      if (form.authKind === "key" && form.secret.trim()) {
+      if ((initial || !form.credentialId) && form.authKind === "key" && form.secret.trim()) {
         const problem = privateKeyProblem(form.secret, form.passphrase);
         if (problem) {
           setError(problem);
           return;
         }
       }
-      const saved = await api.profileSave({
-        ...(form.profileId ? { profileId: form.profileId } : {}),
+      await saveController.current.save({
         name: form.name.trim(),
         host: form.host.trim(),
         port: Number(form.port) || 22,
@@ -77,19 +90,21 @@ export function ResourceEditor({ initial, groups, profiles, sharedCredentials = 
         loginCommand: form.loginCommand.trim() || null,
         execPolicy: form.execPolicy || null,
         proxyJump: form.proxyJump.map((hop) => ({ profileId: hop.profileId }))
+      }, async (refs) => {
+        if (!initial && form.credentialId) return;
+        const primaryRef = form.authKind === "password" ? refs.password : refs.privateKey;
+        if (form.secret.trim()) await credentialWrite(credentials, primaryRef, form.secret);
+        else if (form.clearSecret) await credentialUnset(credentials, primaryRef);
+        if (form.authKind === "key") {
+          if (form.passphrase) await credentialWrite(credentials, refs.passphrase, form.passphrase);
+          else if (form.clearPassphrase) await credentialUnset(credentials, refs.passphrase);
+        }
+        // Optional second factor for dual-factor devices (AuthenticationMethods
+        // password,publickey or the reverse): stored in the opposite-kind slot.
+        const secondaryRef = form.authKind === "password" ? refs.privateKey : refs.password;
+        if (form.secondary.trim()) await credentialWrite(credentials, secondaryRef, form.secondary);
+        else if (form.clearSecondary) await credentialUnset(credentials, secondaryRef);
       });
-      const primaryRef = form.authKind === "password" ? saved.credentialRefs.password : saved.credentialRefs.privateKey;
-      if (form.secret.trim()) await credentialWrite(credentials, primaryRef, form.secret);
-      else if (form.clearSecret) await credentialUnset(credentials, primaryRef);
-      if (form.authKind === "key") {
-        if (form.passphrase) await credentialWrite(credentials, saved.credentialRefs.passphrase, form.passphrase);
-        else if (form.clearPassphrase) await credentialUnset(credentials, saved.credentialRefs.passphrase);
-      }
-      // Optional second factor for dual-factor devices (AuthenticationMethods
-      // password,publickey or the reverse): stored in the opposite-kind slot.
-      const secondaryRef = form.authKind === "password" ? saved.credentialRefs.privateKey : saved.credentialRefs.password;
-      if (form.secondary.trim()) await credentialWrite(credentials, secondaryRef, form.secondary);
-      else if (form.clearSecondary) await credentialUnset(credentials, secondaryRef);
       // The saved username becomes the next new-server prefill: the host has
       // already persisted it by now; hand it up so this session's state keeps
       // up without a settings round-trip.
@@ -102,17 +117,18 @@ export function ResourceEditor({ initial, groups, profiles, sharedCredentials = 
     }
   };
 
+  const editSecrets = Boolean(initial) || !form.credentialId;
   const primaryConfigured = initial?.credentialConfigured;
   return (
     <Dialog
       open
-      onClose={busy ? () => {} : onClose}
+      onClose={cancel}
       title={form.profileId ? t("编辑 SSH 资源") : t("新增 SSH 资源")}
       description={t("认证信息只写入本机 DSH 凭据库，不会出现在对话里。")}
       width="wide"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>{t("取消")}</Button>
+          <Button variant="ghost" onClick={cancel} disabled={busy}>{t("取消")}</Button>
           <Button variant="primary" onClick={submit} busy={busy}>{t("保存资源")}</Button>
         </>
       }
@@ -169,7 +185,7 @@ export function ResourceEditor({ initial, groups, profiles, sharedCredentials = 
             </Field>
           </div>
 
-          <Field
+          {editSecrets && <Field
             label={form.authKind === "password" ? t("密码") : t("私钥（PEM / .key）")}
             hint={primaryConfigured ? t("已保存；留空保持不变") : t("保存后仅显示已配置状态")}
           >
@@ -200,9 +216,9 @@ export function ResourceEditor({ initial, groups, profiles, sharedCredentials = 
                 <Checkbox checked={form.clearSecret} onChange={setChecked("clearSecret")} label={t("清除已保存的认证信息")} />
               )}
             </div>
-          </Field>
+          </Field>}
 
-          {form.authKind === "key" && (
+          {editSecrets && form.authKind === "key" && (
             <Field label={t("私钥口令")} hint={initial?.passphraseConfigured ? t("已保存；留空保持不变") : t("可选")}>
               <div className="sp-stack sp-stack--tight">
                 <TextInput type="password" value={form.passphrase} onChange={set("passphrase")} autoComplete="off" />
@@ -270,7 +286,7 @@ export function ResourceEditor({ initial, groups, profiles, sharedCredentials = 
                   ]}
                 />
               </Field>
-              <Field label={t("第二因素（可选）")} hint={initial?.secondaryConfigured ? t("已保存；留空保持不变") : undefined}>
+              {editSecrets && <Field label={t("第二因素（可选）")} hint={initial?.secondaryConfigured ? t("已保存；留空保持不变") : undefined}>
                 <div className="sp-stack sp-stack--tight">
                   {form.authKind === "password" ? (
                     <TextArea
@@ -295,7 +311,7 @@ export function ResourceEditor({ initial, groups, profiles, sharedCredentials = 
                     <Checkbox checked={form.clearSecondary} onChange={setChecked("clearSecondary")} label={t("清除已保存的第二因素")} />
                   )}
                 </div>
-              </Field>
+              </Field>}
             </div>
             {/* Workspace-level counterpart of 默认项目目录: that field is the
                 resource-wide default path, this one pins a specific DSH

@@ -85,7 +85,9 @@ export class TransferTasks {
       for (const item of records) {
         if (!item || typeof item.id !== "string" || typeof item.identity !== "string" || typeof item.source !== "string" || typeof item.target !== "string" || typeof item.partial !== "string" || !Number.isSafeInteger(item.checkpoint) || item.checkpoint < 0 || !Number.isSafeInteger(item.total) || item.total < item.checkpoint || typeof item.digest !== "string") throw new Error("Transfer journal contains an invalid entry");
         if (this.entries.has(item.id) || (item.ownerToken !== this.ownerToken && ownerIsActive(item))) continue;
-        this.entries.set(item.id, { ...item, connectionId: null, status: "failed", sent: item.checkpoint, error: "Upload was interrupted; resume or remove its partial file", controller: new AbortController() });
+        const unknown = item.committing === true || item.status === "unknown";
+        const error = unknown ? "Remote rename is unconfirmed; check the destination before retrying" : "Upload was interrupted; resume or remove its partial file";
+        this.entries.set(item.id, { ...item, connectionId: null, committing: false, status: unknown ? "unknown" : "failed", sent: item.checkpoint, error, controller: new AbortController() });
       }
     })();
     return this.loading;
@@ -128,7 +130,7 @@ export class TransferTasks {
           if (!task || task.status === "done") { merged.delete(id); continue; }
           if (task.identity && task.partial) {
             const { identity, source, target, partial, total, digest, checkpoint } = task;
-            merged.set(id, { id, identity, source, target, partial, total, digest, checkpoint, status: task.status, ownerPid: process.pid, ownerToken: this.ownerToken });
+            merged.set(id, { id, identity, source, target, partial, total, digest, checkpoint, status: task.status, committing: task.committing === true, ownerPid: process.pid, ownerToken: this.ownerToken });
           }
         }
         if (merged.size > 5000) throw new Error("Too many unfinished transfers; remove old partial files first");

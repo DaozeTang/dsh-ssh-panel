@@ -5,8 +5,9 @@
  * in plain Node tests — the panel only renders whatever this module allows.
  */
 import { t } from "../../../i18n/core.js";
-/** Largest file the text editor will open, matching mainstream ops tools. */
-export const MAX_EDITABLE_BYTES = 10 * 1024 * 1024;
+import { MAX_EDITABLE_BYTES } from "../../../shared/editor-limit.js";
+
+export { MAX_EDITABLE_BYTES };
 
 /** How far into the file a NUL byte still marks it as binary. */
 export const BINARY_PROBE_BYTES = 8000;
@@ -28,7 +29,7 @@ export function looksBinary(bytes) {
  */
 export function decodeEditableText(bytes) {
   if (bytes.length > MAX_EDITABLE_BYTES) {
-    return { ok: false, reason: t(`文件 ${bytes.length} 字节，超过 ${Math.round(MAX_EDITABLE_BYTES / 1024 / 1024)} MB 的编辑上限；请下载后编辑或改用命令行工具`) };
+    return { ok: false, reason: t(`文件 ${bytes.length} 字节，超过 ${Math.round(MAX_EDITABLE_BYTES / 1024 / 1024)} MiB 的编辑上限；请下载后编辑或改用命令行工具`) };
   }
   if (looksBinary(bytes)) {
     return { ok: false, reason: t("看起来是二进制文件（前 8 KB 内含空字节），不在文本编辑器中打开") };

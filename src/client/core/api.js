@@ -39,6 +39,29 @@ function decodeBase64Bytes(data) {
   return bytes;
 }
 
+// A disconnected HTTP request does not establish whether SFTP acknowledged
+// the rename. Query the host receipt for a bounded time before reporting it.
+async function recoverUploadReceipt(connectionId, uploadId) {
+  const unknown = () => new SshPanelApiError("upload-outcome-unknown", "Upload outcome is unconfirmed");
+  if (!uploadId) throw unknown();
+  const query = new URLSearchParams({ connectionId, id: uploadId });
+  const deadline = AbortSignal.timeout(4000);
+  while (!deadline.aborted) {
+    let receipt;
+    try {
+      const response = await fetch(`/ssh-panel/stream/upload-result?${query}`, { signal: deadline, cache: "no-store" });
+      if (response.ok) receipt = await response.json();
+      else if (response.status !== 404) break;
+    } catch { break; }
+    if (receipt?.state === "done") return { path: receipt.path, bytes: receipt.bytes };
+    if (receipt?.state === "cancelled") throw new SshPanelApiError("upload-cancelled", "Upload cancelled");
+    if (receipt?.state === "failed") throw new SshPanelApiError("upload-failed", "Upload failed");
+    if (receipt?.state === "unknown") break;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw unknown();
+}
+
 export class SshPanelApi {
   /** @param {() => object|undefined} getNamespace live namespace getter */
   constructor(getNamespace) {
@@ -176,8 +199,8 @@ export class SshPanelApi {
     return this.call("remoteWorkspaceDelete", { workspacePath });
   }
 
-  profileDelete(profileId) {
-    return this.call("profileDelete", { profileId });
+  profileDelete(input) {
+    return this.call("profileDelete", typeof input === "string" ? { profileId: input } : input);
   }
 
   profileDisconnect(profileId) {
@@ -291,6 +314,10 @@ export class SshPanelApi {
     return this.call("resize", { sessionId, cols, rows });
   }
 
+  closeOwnerTab(connectionId, sessionId) {
+    return this.call("closeOwnerTab", { connectionId, ...(sessionId ? { sessionId } : {}) });
+  }
+
   closeSession(sessionId) {
     return this.call("closeSession", { sessionId });
   }
@@ -323,6 +350,11 @@ export class SshPanelApi {
     return this.call("sftpWriteFile", { connectionId, path, data: encodeBase64Bytes(bytes) });
   }
 
+  async sftpEditorRead(connectionId, path) {
+    const value = await this.call("sftpEditorRead", { connectionId, path });
+    return { ...value, data: decodeBase64Bytes(value.data) };
+  }
+
   sftpEditorSave(connectionId, path, expected, bytes) {
     return this.call("sftpEditorSave", { connectionId, path, expected: encodeBase64Bytes(expected), data: encodeBase64Bytes(bytes) });
   }
@@ -331,17 +363,21 @@ export class SshPanelApi {
   sftpUploadFile(connectionId, path, file, onProgress, signal, { overwrite = true } = {}) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
+      const uploadId = globalThis.crypto?.randomUUID?.();
       const query = new URLSearchParams({ connectionId, path });
+      if (uploadId) query.set("uploadId", uploadId);
       if (!overwrite) query.set("overwrite", "false");
       xhr.open("PUT", `/ssh-panel/stream/file?${query}`);
       xhr.upload.onprogress = (event) => onProgress?.(event.loaded, file.size);
       xhr.upload.onload = () => onProgress?.(file.size, file.size);
-      xhr.onerror = () => reject(new SshPanelApiError("upload-network", "Upload connection failed"));
-      xhr.onabort = () => reject(new SshPanelApiError("upload-cancelled", "Upload cancelled"));
+      const recover = () => recoverUploadReceipt(connectionId, uploadId).then(resolve, reject);
+      xhr.onerror = recover;
+      xhr.onabort = recover;
       xhr.onload = () => {
         let reply;
         try { reply = JSON.parse(xhr.responseText); } catch {}
         if (xhr.status === 200 && reply?.ok === true) resolve(reply.value);
+        else if (reply?.error?.code === "upload-outcome-unknown" || (!reply && xhr.status !== 404)) recover();
         else if (xhr.status === 404 && !reply) reject(new SshPanelApiError("stream-unavailable", "Streaming upload is unavailable"));
         else reject(new SshPanelApiError(reply?.error?.code ?? "upload-failed", reply?.error?.message ?? `Upload failed (HTTP ${xhr.status})`));
       };

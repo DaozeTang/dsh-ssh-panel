@@ -7,13 +7,13 @@
  * same closeEditor, so unsaved edits always get their prompt.
  */
 import * as React from "react";
-import { Button, Dialog, TextArea } from "../../ui/kit.jsx";
+import { Button, Dialog, ErrorNote, TextArea } from "../../ui/kit.jsx";
 import { formatBytes } from "../../core/format.js";
 import { t } from "../../../i18n/core.js";
 
 const { Fragment } = React;
 
-export function FileEditorPane({ editing, changes, previewChanges, editorBusy, closeEditor, onTogglePreview, onSave, onChangeText }) {
+export function FileEditorPane({ editing, changes, previewChanges, editorBusy, saveError, closeEditor, onTogglePreview, onSave, onChangeText }) {
   return (
     <Dialog
       open
@@ -41,6 +41,7 @@ export function FileEditorPane({ editing, changes, previewChanges, editorBusy, c
         </Fragment>
       }
     >
+      {saveError !== null && <ErrorNote>{saveError}</ErrorNote>}
       <div className="sp-files__editor">
         {previewChanges && changes !== null ? (
           <div className="sp-files__diff">
@@ -62,6 +63,7 @@ export function FileEditorPane({ editing, changes, previewChanges, editorBusy, c
             className="sp-files__code"
             data-modal-autofocus=""
             value={editing.text}
+            readOnly={editorBusy}
             onChange={(event) => onChangeText(event.target.value)}
             spellCheck={false}
           />

@@ -23,6 +23,7 @@ export function SshPanelSidebarBody({ api, credentials, sessionId, useTabInfo })
   return (
     <div className="sp-sidebar-body" data-dsh-ssh-panel-sidebar-body="true">
       <SshPanel
+        key={sessionId}
         api={api}
         credentials={credentials}
         sessionId={sessionId}

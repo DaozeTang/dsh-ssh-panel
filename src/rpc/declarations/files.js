@@ -3,6 +3,10 @@
 // Split out of typert.js: one file per RPC domain so a new method's request
 // and result types land next to the schemas that define them.
 
+import { sftpTransferStatusSchema } from "../schemas/files.js";
+
+const transferStatus = sftpTransferStatusSchema.options.map((value) => JSON.stringify(value)).join(" | ");
+
 export const FILES_TYPES = [
   { name: "SftpListRequest", declaration: "export interface SftpListRequest { readonly connectionId?: string; readonly path?: string; }" },
   { name: "SftpListResult", declaration: "export type SftpListResult = SshResult<{ path: string; entries: SftpEntry[] }>;" },
@@ -25,7 +29,7 @@ export const FILES_TYPES = [
   { name: "SftpDeleteRequest", declaration: "export interface SftpDeleteRequest { readonly connectionId?: string; readonly path: string; readonly entryKind?: 'file' | 'symlink'; }" },
   { name: "SftpDeleteResult", declaration: "export type SftpDeleteResult = SshResult<{ path: string; isDirectory: boolean }>;" },
   { name: "SftpTransferListRequest", declaration: "export interface SftpTransferListRequest { readonly connectionId: string; }" },
-  { name: "SftpTransferListResult", declaration: "export type SftpTransferListResult = SshResult<{ transfers: Array<{ id: string; connectionId: string; source: string; target: string; status: 'running' | 'done' | 'failed' | 'cancelled'; total: number; sent: number; error: string }> }>;" },
+  { name: "SftpTransferListResult", declaration: `export type SftpTransferListResult = SshResult<{ transfers: Array<{ id: string; connectionId: string; source: string; target: string; status: ${transferStatus}; total: number; sent: number; error: string }> }>;` },
   { name: "SftpTransferCancelRequest", declaration: "export interface SftpTransferCancelRequest { readonly connectionId: string; readonly id: string; }" },
   { name: "SftpTransferDiscardResult", declaration: "export type SftpTransferDiscardResult = SshResult<{ discarded: boolean }>;" },
   { name: "SftpTransferCancelResult", declaration: "export type SftpTransferCancelResult = SshResult<{ cancelled: boolean }>;" },

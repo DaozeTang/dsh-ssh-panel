@@ -17,6 +17,7 @@ import {
   resetPaneSessions,
   resolvePaneActiveConnection,
   selectInView,
+  selectTerminalInView,
   subscribePaneSessions,
   visiblePaneConnections,
   viewSession
@@ -131,6 +132,33 @@ assert.notEqual(viewSession("tab-left"), openedSnapshot, "closing replaces the s
 unsubscribe();
 openInView("tab-left", "a");
 assert.equal(notifications, 2, "an unsubscribed pane stops receiving changes");
+resetPaneSessions();
+
+// Per-server PTY choice survives a split remount and listing refresh, while a
+// sibling view independently targets its preferred terminal.
+openInView("left", "server", "A");
+openInView("right", "server", "A");
+selectTerminalInView("left", "server", "agent-pty", "A");
+selectTerminalInView("right", "server", "panel-pty", "A");
+openInView("left", "other", "A");
+selectInView("left", "server", "A");
+openInView("left", "server", "A");
+reconcileViews([{ connectionId: "server" }], "A");
+assert.equal(viewSession("left", "A").terminalIds.get("server"), "agent-pty");
+assert.equal(viewSession("right", "A").terminalIds.get("server"), "panel-pty");
+closeInView("left", "server", "A");
+assert.equal(viewSession("left", "A").terminalIds.has("server"), false);
+resetPaneSessions();
+
+// The host can reuse the same view id across chats. Closing A must still close its
+// own terminal while B remains selected; reconciling B cannot prune A’s tabs.
+openInView("main", "server", "A");
+openInView("main", "server", "B");
+openInView("main", "other", "A");
+reconcileViews([{ connectionId: "server" }], "B");
+assert.deepEqual(viewSession("main", "A").connectionIds, ["server", "other"]);
+assert.equal(closeInView("main", "server", "A"), true);
+assert.deepEqual(viewSession("main", "B").connectionIds, ["server"]);
 resetPaneSessions();
 
 // ── a surface with no pane of its own hands its connect to exactly one pane ──

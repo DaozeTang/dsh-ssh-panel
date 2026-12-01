@@ -22,6 +22,9 @@ function call(sftp, method, ...args) {
 /** Longest single path component the usual POSIX filesystems accept. */
 const NAME_MAX = 255;
 
+// New destinations and partially uploaded data are private to their owner.
+export const PRIVATE_REMOTE_FILE_MODE = 0o600;
+
 /**
  * Shorten `text` to at most `maxBytes` UTF-8 bytes, never through a
  * character: truncating a multi-byte name produced a path the server could
@@ -112,24 +115,30 @@ export async function replaceRemoteFile(sftp, tempPath, path) {
  * over that.
  */
 async function resolvedTarget(sftp, path) {
-  try {
-    const attrs = await call(sftp, "lstat", path);
-    if ((attrs?.mode & 0o170000) !== 0o120000) return path;
-    const resolved = await call(sftp, "realpath", path);
-    if (typeof resolved === "string" && resolved !== "") return resolved;
-  } catch {
-    // No lstat/realpath on the server, or the path does not exist yet.
-  }
-  return path;
+  const mode = await remoteMode(sftp, path);
+  if (mode === null || (mode & 0o170000) !== 0o120000) return path;
+  const resolved = await call(sftp, "realpath", path);
+  if (typeof resolved !== "string" || resolved === "") throw new Error(`Cannot resolve remote symlink: ${path}`);
+  return resolved;
 }
 
-/** The permission bits of an existing target, so a replacement keeps them. */
-async function existingMode(sftp, path) {
+async function remoteMode(sftp, path) {
+  let attrs;
   try {
-    const attrs = await call(sftp, "stat", path);
-    return typeof attrs?.mode === "number" ? attrs.mode & 0o7777 : null;
-  } catch {
-    return null;
+    attrs = await call(sftp, "lstat", path);
+  } catch (error) {
+    if (error.code === 2 || error.code === "ENOENT") return null;
+    throw error;
+  }
+  if (!Number.isInteger(attrs?.mode)) throw new Error(`Cannot determine remote file mode: ${path}`);
+  return attrs.mode;
+}
+
+/** Apply the old regular file’s mode only after all replacement bytes are ready. */
+export async function prepareRemoteReplacement(sftp, tempPath, path) {
+  const mode = await remoteMode(sftp, path);
+  if (mode !== null && (mode & 0o170000) === 0o100000 && (mode & 0o777) !== PRIVATE_REMOTE_FILE_MODE) {
+    await call(sftp, "chmod", tempPath, mode & 0o777);
   }
 }
 
@@ -176,7 +185,7 @@ function writeAll(stream, bytes, { signal, timeoutMs } = {}) {
  * @param {object} sftp - opened sftp2 session.
  * @param {string} path - remote path to replace (created when missing).
  * @param {Buffer} bytes - complete new content.
- * @param {{signal?: AbortSignal, timeoutMs?: number}} [options] - cancellation and write budget.
+ * @param {{signal?: AbortSignal, timeoutMs?: number, beforeCommit?: (target: string) => Promise<void>}} [options] - cancellation, write budget and final validation.
  * @returns {Promise<void>} resolves once the target holds the new content.
  */
 export async function writeRemoteFileAtomic(sftp, path, bytes, options = {}) {
@@ -184,19 +193,18 @@ export async function writeRemoteFileAtomic(sftp, path, bytes, options = {}) {
   if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : new Error("Remote write cancelled");
   const target = await resolvedTarget(sftp, path);
   const temp = siblingTempPath(target, "dsh");
-  // A new file is created with 0666 & ~umask. Writing in place used to keep
-  // the target's mode, so an executable script must not quietly lose its +x.
-  const mode = await existingMode(sftp, target);
+
   let stream;
   try {
     if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : new Error("Remote write cancelled");
-    stream = sftp.createWriteStream(temp);
+    stream = sftp.createWriteStream(temp, { mode: PRIVATE_REMOTE_FILE_MODE });
     await writeAll(stream, bytes, { signal, timeoutMs });
     if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : new Error("Remote write cancelled");
     // The commit is deliberately outside the transfer budget: once every byte
     // is on the server, a slow rename must not be reported as a failed write
     // that actually replaced the file.
-    if (mode !== null) await call(sftp, "chmod", temp, mode).catch(() => {});
+    await prepareRemoteReplacement(sftp, temp, target);
+    await options.beforeCommit?.(target);
     if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : new Error("Remote write cancelled");
     await replaceRemoteFile(sftp, temp, target);
   } catch (error) {

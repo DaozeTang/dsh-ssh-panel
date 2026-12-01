@@ -8,6 +8,7 @@
  *
  *   node test-sshd.mjs            # port 2222
  *   node test-sshd.mjs 2223       # port 2223
+ *   node test-sshd.mjs 2223 --host-key /path/to/test-key  # same identity on restart
  *
  * Credentials: any username / password "test123".
  *
@@ -27,11 +28,10 @@ import { generateKeyPairSync } from "node:crypto";
 import { spawn } from "node:child_process";
 import net from "node:net";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { mkdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import { attachSftp } from "./test-sftp-server.mjs";
-import { fileURLToPath } from "node:url";
 
 const { Server } = ssh2;
 
@@ -62,19 +62,13 @@ seed("config/nginx.conf", "server {\n  listen 80;\n  server_name test-sshd.local
 seed("empty.txt", "");
 seed("binary.bin", Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0x00, 0x01, 0x02, 0x03]));
 
-// Persist the host key so restarts keep the same fingerprint (a real sshd keeps
-// a fixed host key; regenerating one each run would trip the plugin's TOFU host
-// key check on every restart).
-const HOST_KEY_PATH = resolve(dirname(fileURLToPath(import.meta.url)), "test-sshd-hostkey.pem");
-let hostKey;
-if (existsSync(HOST_KEY_PATH)) {
-  hostKey = readFileSync(HOST_KEY_PATH, "utf8");
-} else {
-  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  // ssh2 wants the host key as a PEM string, not a KeyObject.
-  hostKey = privateKey.export({ type: "pkcs1", format: "pem" });
-  writeFileSync(HOST_KEY_PATH, hostKey, "utf8");
-}
+// Automated servers have independent in-memory keys. For a manual restart,
+// pass the same pre-existing test key to both instances. The server only reads it.
+const hostKeyIndex = process.argv.indexOf("--host-key");
+const keyPath = process.argv[hostKeyIndex + 1];
+const hostKey = hostKeyIndex === -1
+  ? generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs1", format: "pem" })
+  : readFileSync(keyPath === "-" ? 0 : keyPath);
 
 function runShell(stream, args, { onExit, interactive = false } = {}) {
   const child = spawn(SHELL, args, {
@@ -212,6 +206,8 @@ server.on("error", (err) => {
 });
 
 server.listen(PORT, "127.0.0.1", () => {
-  console.log(`[test-sshd] listening on 127.0.0.1:${PORT} (user: any / password: ${PASSWORD})`);
+  const { port } = server.address();
+  process.send?.({ port });
+  console.log(`[test-sshd] listening on 127.0.0.1:${port} (user: any / password: ${PASSWORD})`);
   console.log(`[test-sshd] sftp sandbox: ${SFTP_ROOT}`);
 });

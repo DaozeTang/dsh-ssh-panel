@@ -12,6 +12,7 @@ export const resourceBackupImportRequestSchema = z.object({ password: z.string()
 export const profileConnectionStatusResultSchema = resultSchema(z.object({ profileIds: z.array(z.string().uuid()) }));
 const openSshPreviewEntrySchema = z.object({
   name: z.string(), host: z.string(), username: z.string(), port: z.number().int(),
+  strictHostKeyChecking: z.string().nullable(), hostKeyMode: hostKeyModeSchema.nullable(),
   hops: z.array(z.string()), issues: z.array(z.string()), unsupported: z.boolean(), existing: z.boolean(), authKind: z.enum(["key", "password"]),
   // The IdentityFile resolved on the host: its path and whether a usable key
   // sits there. Only the status crosses the wire — never the key itself.
@@ -20,6 +21,7 @@ const openSshPreviewEntrySchema = z.object({
 });
 export const openSshImportRequestSchema = z.object({
   selection: z.object({
+    fallbackHostKeyMode: hostKeyModeSchema.optional(),
     fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     names: z.array(z.string().min(1).max(120)).min(1).max(500),
     groupId: z.string().uuid().nullable()
@@ -87,6 +89,7 @@ export const profileSaveRequestSchema = profileMetadataSchema.extend({
   hostKeyMode: hostKeyModeSchema.optional(),
   agentForward: z.boolean().optional(),
   profileId: profileIdSchema.optional(),
+  createId: profileIdSchema.optional(),
   groupId: groupIdSchema.nullable().optional(),
   credentialId: credentialIdSchema.nullable().optional(),
   proxyJump: z.array(savedJumpSchema).max(8).optional(),
@@ -129,7 +132,7 @@ export const profileListResultSchema = resultSchema(
   z.object({ profiles: z.array(profileInfoSchema) })
 );
 
-export const profileDeleteRequestSchema = z.object({ profileId: profileIdSchema });
+export const profileDeleteRequestSchema = z.object({ profileId: profileIdSchema, onlyIfNew: z.boolean().optional() });
 export const profileDeleteResultSchema = resultSchema(z.object({ deleted: z.boolean() }));
 
 export const profileDisconnectRequestSchema = z.object({ profileId: profileIdSchema });

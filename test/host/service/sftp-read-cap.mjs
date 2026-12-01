@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import SshPanelService from "../../../src/index.js";
 import { MAX_FILE_READ_BYTES } from "../../../src/host/service/constants.js";
+import { MAX_EDITABLE_BYTES } from "../../../src/shared/editor-limit.js";
+import { SshPanelApi } from "../../../src/client/core/api.js";
 
 /**
  * Deliver one chunk per macrotask, the shape a real SFTP read stream has.
@@ -118,6 +120,39 @@ function fileOfSize(size, chunkSize = 32 * 1024) {
   assert.equal(result.value.data, "");
   assert.equal(result.value.bytes, 0);
   assert.equal(result.value.truncated, true);
+}
+
+// Exercise the editor RPC through the browser facade and its base64 envelope.
+// A distinction at the last byte catches a prefix masquerading as a full file.
+for (const size of [0, MAX_FILE_READ_BYTES + 1, MAX_EDITABLE_BYTES, MAX_EDITABLE_BYTES + 1]) {
+  const chunks = fileOfSize(size);
+  if (chunks.length) chunks.at(-1)[chunks.at(-1).length - 1] = 99;
+  const service = serviceWith(chunks);
+  const api = new SshPanelApi(() => ({
+    sftpEditorRead: async (request) => ({ ok: true, value: await service.sftpEditorRead(request) })
+  }));
+  if (size > MAX_EDITABLE_BYTES) {
+    await assert.rejects(api.sftpEditorRead("c1", "/editor"), /size limit/);
+  } else {
+    const file = await api.sftpEditorRead("c1", "/editor");
+    assert.equal(file.truncated, false);
+    assert.equal(file.bytes, size);
+    assert.deepEqual(Buffer.from(file.data), Buffer.concat(chunks));
+  }
+}
+
+// A transport error after some bytes never produces a successful editor snapshot.
+{
+  const service = serviceWith([]);
+  service.requireSftp = async () => ({ ok: true, sftp: {
+    createReadStream(_path, { end }) {
+      assert.equal(end, MAX_EDITABLE_BYTES, "the inclusive remote range includes one probe byte");
+      return Readable.from((async function* () { yield Buffer.from("partial"); throw new Error("connection lost"); })());
+    }
+  } });
+  const result = await service.sftpEditorRead({ connectionId: "c1", path: "/editor" });
+  assert.equal(result.ok, false);
+  assert.match(result.error.message, /connection lost/);
 }
 
 console.log("sftp read cap: capped reads are exact, complete reads are complete: passed");

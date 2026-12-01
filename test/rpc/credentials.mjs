@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import SshPanelService from "../../src/index.js";
 import { profileSaveRequestSchema } from "../../src/rpc/schemas.js";
+import { recordSave } from "../../src/client/features/resources/create-record.js";
 import { fakeTable } from "../support/fake-table.mjs";
 
 function makeService() {
@@ -224,6 +225,87 @@ function makeService() {
   const clearedGroup = await service.profileSave({ profileId: groupedId, name: "grouped", host: "10.0.0.10", username: "root", authKind: "password", groupId: null });
   assert.equal(clearedGroup.ok, true);
   assert.equal(table.get(groupedId).groupId, null, "an explicit null still ungroups");
+}
+
+// Exercise the dialog save/rollback controller through the real host methods.
+for (const kind of ["profile", "credential"]) {
+  const service = makeService();
+  service.profileTable = fakeTable();
+  service.credentialTable = fakeTable();
+  const table = kind === "profile" ? service.profileTable : service.credentialTable;
+  const form = { name: "test", host: "host", username: "ops", authKind: "password" };
+  const idField = `${kind}Id`;
+  const api = {};
+  for (const action of ["Save", "Delete"]) {
+    const method = `${kind}${action}`;
+    api[method] = async (request) => {
+      const result = await service[method](request);
+      if (!result.ok) throw new Error(result.error.message);
+      return result.value;
+    };
+  }
+  const controller = recordSave(api, kind);
+  const failure = async (refs) => {
+    await service.ctx.credentials.set(refs.password, "first factor");
+    throw new Error("second factor unavailable");
+  };
+  await assert.rejects(controller.save(form, failure), /second factor unavailable/);
+  assert.equal(table.size(), 0);
+  assert.equal(service.store.size, 0);
+  const rawUnset = service.ctx.credentials.unset;
+  service.ctx.credentials.unset = async () => ({ ok: false, error: { message: "cleanup offline" } });
+  await assert.rejects(controller.save(form, failure), /cleanup offline/);
+  assert.equal(table.size(), 1);
+  service.ctx.credentials.unset = rawUnset;
+  await controller.discard();
+  assert.equal(table.size(), 0, "cancel retries incomplete deletion");
+  assert.equal(service.store.size, 0);
+  const saved = await controller.save(form, (refs) => service.ctx.credentials.set(refs.password, "complete"));
+  const id = saved[kind][idField];
+  assert.equal(table.size(), 1);
+  await controller.discard();
+  assert.ok(table.get(id), "cancel after a completed save/connect attempt keeps the saved resource");
+  assert.equal((await controller.save({ ...form, name: "retry" }, async () => {}))[kind][idField], id);
+  assert.equal(table.size(), 1, "refresh or connect failure must not duplicate the completed row");
+  const editing = recordSave(api, kind, id);
+  await assert.rejects(editing.save(form, failure));
+  await editing.discard();
+  assert.ok(table.get(id), "editing an existing record never compensates by deleting it");
+  const concurrent = recordSave(api, kind);
+  await assert.rejects(concurrent.save(form, async () => {
+    const otherId = table.entries().find(([key]) => key !== id)[0];
+    await api[`${kind}Save`]({ ...form, [idField]: otherId, name: "other editor" });
+    throw new Error("later credential failure");
+  }));
+  assert.ok(table.entries().some(([, row]) => row.name === "other editor"), "never roll back another editor’s change");
+  await concurrent.save(form, async () => {});
+  assert.equal(table.size(), 3, "retry leaves the independently edited row alone");
+}
+
+{
+  const service = makeService();
+  service.profileTable = fakeTable();
+  service.knownHosts = new Map([["host:22", { fingerprint: "pin" }]]);
+  service.remoteWorkspaces = { list: () => [{ workspacePath: "/ws", profileId: jumpId }], remove: () => { removed = true; } };
+  let removed = false;
+  const base = { name: "jump", host: "host", username: "user", authKind: "password" };
+  const jump = (await service.profileSave(base)).value;
+  const jumpId = jump.profile.profileId;
+  await service.ctx.credentials.set(jump.credentialRefs.password, "jump password");
+  const [dependent, deletion] = await Promise.all([
+    service.profileSave({ ...base, name: "other account", username: "admin", proxyJump: [{ profileId: jumpId }] }),
+    service.profileDelete({ profileId: jumpId })
+  ]);
+  assert.equal(deletion.error.code, "profile-in-use");
+  assert.equal(service.unsetCalls.length, 0);
+  assert.equal(removed, false);
+  assert.equal(service.store.size, 1);
+  assert.equal(service.profileTable.size(), 2);
+  await service.profileSave({ ...base, profileId: dependent.value.profile.profileId, username: "admin", proxyJump: [] });
+  assert.equal((await service.profileDelete({ profileId: jumpId })).value.deleted, true);
+  assert.equal(service.knownHosts.get("host:22").fingerprint, "pin");
+  assert.equal(removed, true);
+  assert.equal(service.profileTable.size(), 1);
 }
 
 console.log("credentials: save→refs→resolve→unset chain: all cases passed");

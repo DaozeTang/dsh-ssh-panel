@@ -8,7 +8,7 @@ import { pipeline as streamPipeline } from "node:stream/promises";
 import { assertLocalPathInside, assertSafeEntryName, planCaseSafeDownloads, runTransferTasks, joinRemotePath, splitRemotePath } from "../files/sftp-dir.js";
 import { assertLocalWriteTarget, canonicalizeLocalPath } from "../files/local-path-guard.js";
 import { uploadPipeline } from "../files/sftp-pipeline.js";
-import { isOwnSiblingTemp, replaceRemoteFile, siblingTempPath } from "../files/sftp-write.js";
+import { isOwnSiblingTemp, prepareRemoteReplacement, PRIVATE_REMOTE_FILE_MODE, replaceRemoteFile, siblingTempPath } from "../files/sftp-write.js";
 import { hasInteractiveTerminal, scheduleUploadWrite } from "../files/upload-scheduling.js";
 import { hashTransferStream, transferConnectionIdentity } from "../files/transfer-tasks.js";
 import { fail } from "../../rpc/envelope.js";
@@ -120,10 +120,12 @@ export const withTransfers = (Base) => class extends Base {
         });
       } else {
         const source = createReadStream(localFile);
-        const target = sftp.sftp.createWriteStream(partial);
+        const target = sftp.sftp.createWriteStream(partial, { mode: PRIVATE_REMOTE_FILE_MODE });
         await this.pipeSftpFile(source, target, signal, () => {});
       }
-      if (signal?.aborted) throw signal.reason ?? new Error("SFTP directory transfer cancelled");
+      signal?.throwIfAborted();
+      await this.sftpDeadline(prepareRemoteReplacement(sftp.sftp, partial, remoteFile));
+      signal?.throwIfAborted();
       // One implementation of "extension first, plain rename as the fallback"
       // lives in sftp-write.js; this path, the resumable task below and the
       // streaming PUT all commit through it.
@@ -149,10 +151,11 @@ export const withTransfers = (Base) => class extends Base {
     if (request.resumeId && (!previous || previous.connectionId !== conn.id || previous.source !== request.localPath || previous.target !== request.remotePath || previous.status === "running" || previous.status === "done")) {
       return { ok: false, error: fail("sftp-resume-invalid", "Resume task not found, already running, or does not match the source and destination") };
     }
+    if (previous?.status === "unknown") return { ok: false, error: fail("sftp-upload-commit-unknown", "Check the destination before starting a new upload; the previous rename is unconfirmed") };
     const task = previous ?? tasks.start({ connectionId: conn.id, identity: transferConnectionIdentity(conn), source: request.localPath, target: request.remotePath, partial: siblingTempPath(request.remotePath, "up"), total: 0, digest: "", checkpoint: 0 });
     if (previous) { task.status = "running"; task.error = ""; task.controller = new AbortController(); tasks.ownedIds.add(task.id); }
     const signal = task.controller.signal;
-    const relay = () => task.controller.abort(request.signal?.reason);
+    const relay = () => { if (!task.committing) task.controller.abort(request.signal?.reason); };
     if (request.signal?.aborted) relay();
     else request.signal?.addEventListener("abort", relay, { once: true });
     const initialCheckpoint = task.checkpoint;
@@ -204,19 +207,31 @@ export const withTransfers = (Base) => class extends Base {
           await uploadPipeline(sftp, task.source, task.partial, {
             signal,
             start: task.checkpoint,
+            existingPartial: Boolean(previous) || attempts > 0,
  ...(hasInteractiveTerminal(conn) ? { window: 4 } : {}),
             onProgress: (sent) => { task.checkpoint = sent; task.sent = sent; },
             scheduleWrite: (write) => scheduleUploadWrite(conn, signal, () => this.sftpDeadline(write()))
           });
           if (await hashTransferStream(createReadStream(task.source), signal) !== task.digest) throw new Error("Source file changed during upload; commit refused");
           if (await hashTransferStream(sftp.createReadStream(task.partial), signal) !== task.digest) throw new Error("Remote file verification failed; commit refused");
-          if (signal.aborted) throw signal.reason ?? new Error("Upload cancelled");
+          signal.throwIfAborted();
+          await this.sftpDeadline(prepareRemoteReplacement(sftp, task.partial, task.target));
+          signal.throwIfAborted();
           // Point of no return. The commit is a rename: once it is in flight the
           // remote either has the finished file or it does not, and no local
           // cancel can undo that. Marking it keeps cancel()/discard honest — they
           // used to abort here and report "cancelled" for an upload that landed.
           task.committing = true;
-          await this.sftpDeadline(replaceRemoteFile(sftp, task.partial, task.target));
+          try { await tasks.persist(); } catch (error) { task.committing = false; throw error; }
+          const rename = replaceRemoteFile(sftp, task.partial, task.target);
+          await this.sftpDeadline(rename.then(async () => {
+            if (task.status !== "unknown") return;
+            // A late acknowledgement resolves a previously reported timeout.
+            task.status = "done";
+            task.error = "";
+            tasks.ownedIds.add(task.id);
+            await tasks.persist();
+          }));
           task.committing = false;
           task.status = "done";
           task.sent = task.total;
@@ -235,8 +250,9 @@ export const withTransfers = (Base) => class extends Base {
       // either landed (the target now holds the finished file) or it did not,
       // and nothing local can tell which. Reporting "failed" invited a retry
       // onto a target that may already be correct.
-      const commitUnknown = task.committing === true && !signal.aborted;
-      task.status = signal.aborted ? "cancelled" : "failed";
+      const rejected = typeof error.code === "number" && ![6, 7].includes(error.code);
+      const commitUnknown = task.committing === true && !rejected;
+      task.status = commitUnknown ? "unknown" : signal.aborted ? "cancelled" : "failed";
       task.error = commitUnknown
         ? `${error.message} (the commit rename may already have completed; check the target before retrying)`
         : error.message;
@@ -319,7 +335,7 @@ export const withTransfers = (Base) => class extends Base {
    * rename is what makes the destination safe, since it replaces a symlink
    * sitting at `localFile` instead of writing through it.
    */
-  async sftpDownloadFile(sftp, remoteFile, localFile, signal) {
+  async sftpDownloadFile(sftp, remoteFile, localFile, signal, expectedSize = 0) {
     const partial = downloadPartialPath(localFile);
     const source = sftp.sftp.createReadStream(remoteFile);
     const target = NO_FOLLOW_WRITE_FLAGS !== undefined
@@ -334,7 +350,12 @@ export const withTransfers = (Base) => class extends Base {
       // pipeSftpFile owns cancellation and the idle deadline; its cleanup hook
       // removes OUR temporary, never the destination.
       await this.pipeSftpFile(source, target, signal, removePartial);
-      // Commit point: the destination keeps its previous content until here.
+      // A clean EOF can still be short. Validate our own write before replacing
+      // the previous local copy. Growing remote files (e.g. logs) are allowed.
+      if (target.bytesWritten < expectedSize) {
+        throw new Error(`incomplete download: the server listed ${expectedSize} bytes but ${target.bytesWritten} were written`);
+      }
+      signal?.throwIfAborted();
       await fsRename(partial, localFile);
     } catch (error) {
       source.destroy();
@@ -555,16 +576,7 @@ export const withTransfers = (Base) => class extends Base {
           // between this check and the open.
           await assertLocalWriteTarget(rootCanonical, local, "download file");
           await fsMkdir(dirnamePath(local), { recursive: true });
-          await this.sftpDownloadFile(sftp, entry.path, local, signal);
-          // The commit rename succeeds even when the stream ended early, so a
-          // short file would otherwise be reported as a finished download. The
-          // walk's size is the only budget we have; a file that GREW while it
-          // was being read is normal (logs), a smaller one lost bytes.
-          const written = await fsStat(local);
-          if (written.size < entry.size) {
-            try { await fsUnlink(local); } catch {}
-            throw new Error(`incomplete download: the server listed ${entry.size} bytes but ${written.size} were written`);
-          }
+          await this.sftpDownloadFile(sftp, entry.path, local, signal, entry.size);
         }
       }));
       const { files, bytes, failures } = await runTransferTasks(tasks, { signal: request.signal });

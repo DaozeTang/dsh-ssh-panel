@@ -35,6 +35,99 @@ export function normalizeBindAddress(value) {
   return text === "" ? "127.0.0.1" : text;
 }
 
+function currentClient(conn, client) {
+  return !conn.dead && !conn.closing && conn.client === client;
+}
+
+function ownStream(tunnel, stream) {
+  tunnel.streams.add(stream);
+  stream.once("close", () => tunnel.streams.delete(stream));
+}
+
+function destroyStream(stream) {
+  // ssh2 channels send a protocol close, which can throw after transport loss.
+  try { stream?.destroy(); } catch {}
+}
+
+function closeListener(tunnel) {
+  tunnel.active = false;
+  const closed = new Promise((resolve) => tunnel.server.close(resolve));
+  for (const stream of tunnel.streams ?? []) destroyStream(stream);
+  return closed;
+}
+
+// Capture the transport before listen(). A reconnect reuses the connection record.
+async function startListener(conn, tunnel, serveSocket) {
+  const { client, bindAddr, bindPort } = tunnel;
+  const usable = () => tunnel.active && currentClient(conn, client);
+  const dynamic = tunnel.kind === "dynamic";
+  const srcAddr = dynamic ? "127.0.0.1" : bindAddr;
+  const srcPort = dynamic ? 0 : bindPort;
+  tunnel.streams = new Set();
+  function forwardOut(socket, host, port, callback) {
+    if (!usable() || socket.destroyed) { socket.destroy(); return; }
+    try {
+      client.forwardOut(srcAddr, srcPort, host, port, (error, channel) => {
+        if (!usable() || socket.destroyed) {
+          destroyStream(channel);
+          socket.destroy();
+          return;
+        }
+        if (error || !channel) {
+          destroyStream(channel);
+          callback(error ?? new Error("forwardOut returned no channel"));
+          return;
+        }
+        ownStream(tunnel, channel);
+        callback(null, channel);
+      });
+    } catch (error) {
+      callback(error);
+    }
+  }
+  const server = net.createServer((socket) => {
+    socket.on("error", () => socket.destroy());
+    if (!usable()) { socket.destroy(); return; }
+    ownStream(tunnel, socket);
+    serveSocket(socket, (host, port, callback) => forwardOut(socket, host, port, callback));
+  });
+  tunnel.server = server;
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(bindPort, bindAddr, () => {
+      server.removeListener("error", reject);
+      resolve();
+    });
+  });
+  server.on("error", () => {});
+  if (!usable()) {
+    await closeListener(tunnel);
+    return { ok: false, error: fail("connection-lost", `connection "${conn.id}" went down while starting the ${tunnel.kind} forward`) };
+  }
+  tunnel.bindPort = server.address().port;
+  conn.tunnels.set(tunnel.id, tunnel);
+  const value = { tunnelId: tunnel.id, kind: tunnel.kind, bindAddr, bindPort: tunnel.bindPort };
+  if (!dynamic) Object.assign(value, { remoteHost: tunnel.remoteHost, remotePort: tunnel.remotePort });
+  return { ok: true, value };
+}
+
+function releaseRemote(client, address, port, done = () => {}) {
+  try { client.unforwardIn(address, port, done); } catch { done(); }
+}
+
+function stopRemote(tunnel, client) {
+  client.removeListener("tcp connection", tunnel.bridgeInfo.bridge);
+  return new Promise((resolve) => {
+    // A failed transport may never acknowledge cancellation.
+    const timer = setTimeout(resolve, 1000);
+    timer.unref?.();
+    releaseRemote(client, tunnel.bindAddr, tunnel.bindPort, () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
 export const withTunnels = (Base) => class extends Base {
   // ── Port forwarding (tunnels) ──────────────────────────────────────────────
 
@@ -70,91 +163,17 @@ export const withTunnels = (Base) => class extends Base {
     if (!isPortNumber(targetPort) || targetPort === 0) {
       return { ok: false, error: fail("tunnel-invalid-target", `local forward needs a remote_port between 1 and 65535, got ${JSON.stringify(targetPort ?? null)}`) };
     }
+    const tunnel = { id: tunnelId, kind: "local", active: true, client: conn.client, bindAddr, bindPort, remoteHost: targetHost, remotePort: targetPort };
     try {
-      const server = net.createServer((socket) => {
-        // A late accept after the transport died must only cost this socket,
-        // never the host process. Two guards:
-        // 1. ssh2's forwardOut THROWS synchronously ('Not connected') when the
-        //    underlying socket is gone instead of reporting through the
-        //    callback — uncaught, that throw escapes this event callback and
-        //    crashes DSH (#32). The lifecycle paths now close the listener,
-        //    but accepts already in flight when a connection drops can still
-        //    race in here, so every call site catches.
-        // 2. pipe() installs no error handlers: an 'error' event with zero
-        //    listeners throws (ECONNRESET from a reset local client is the
-        //    classic Windows case, #32). Each side tears the other down.
-        if (conn.dead || conn.closing) {
-          socket.destroy();
-          return;
-        }
-        // forwardOut is a full SSH round trip, and a local client can reset its
-        // connection inside that window. Without a listener installed NOW the
-        // 'error' event has zero listeners and Node throws it out of the emit,
-        // which DSH's fail-loud handler turns into a process exit — one
-        // ordinary RST would take the whole host down (#review P0-2).
-        let channel = null;
-        let socketFailed = false;
-        socket.on("error", () => {
-          socketFailed = true;
-          channel?.destroy?.();
+      return await startListener(conn, tunnel, (socket, forwardOut) => {
+        forwardOut(targetHost, targetPort, (error, channel) => {
+          if (error) { socket.destroy(); return; }
+          channel.on("error", () => socket.destroy());
+          socket.on("error", () => destroyStream(channel));
+          socket.once("close", () => destroyStream(channel));
+          socket.pipe(channel).pipe(socket);
         });
-        try {
-          conn.client.forwardOut(bindAddr, bindPort, targetHost, targetPort, (error, late) => {
-            // A channel arriving for a socket that is already gone is
-            // discarded instead of piped into a dead object.
-            if (error || socketFailed || socket.destroyed) {
-              socket.destroy();
-              late?.destroy?.();
-              return;
-            }
-            channel = late;
-            channel.on("error", () => socket.destroy());
-            socket.pipe(channel).pipe(socket);
-          });
-        } catch {
-          socket.destroy();
-        }
       });
-      await new Promise((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(bindPort, bindAddr, () => resolve());
-      });
-      // Post-listen errors (EMFILE on accept storms etc.) must still land on
-      // a listener: an 'error' with zero listeners crashes the DSH process.
-      server.on("error", () => {});
-      const address = server.address();
-      const actualPort = typeof address === "object" && address !== null ? address.port : bindPort;
-      conn.tunnels.set(tunnelId, {
-        id: tunnelId,
-        kind: "local",
-        bindAddr,
-        bindPort: actualPort,
-        remoteHost: targetHost,
-        remotePort: targetPort,
-        server,
-        active: true
-      });
-      // Registered before this check, because the check answers a race that
-      // registration creates: if the transport died while listen() was in
-      // flight, closeConnectionTunnels() already ran and a listener recorded
-      // afterwards would be closed by nobody — the port stays bound, forwards
-      // nowhere, and never appears in the panel's list to be stopped.
-      if (conn.dead === true || conn.closing === true) {
-        conn.tunnels.delete(tunnelId);
-        try { server.close(() => {}); } catch {}
-        return { ok: false, error: fail("connection-lost", `connection "${conn.id}" went down while starting the local forward`) };
-      }
-      return {
-        ok: true,
-        value: {
-          tunnelId,
-          kind: "local",
-          bindAddr,
-          bindPort: actualPort,
-          remoteHost: targetHost,
-          remotePort: targetPort
-        }
-      };
     } catch (error) {
       return { ok: false, error: fail("tunnel-start-failed", `local ${bindAddr}:${bindPort} -> ${targetHost}:${targetPort}: ${error.message}`) };
     }
@@ -202,24 +221,34 @@ export const withTunnels = (Base) => class extends Base {
     if (!isPortNumber(targetPort) || targetPort === 0) {
       return { ok: false, error: fail("tunnel-invalid-target", `remote forward needs a target_port between 1 and 65535 (the local service the server's connections are forwarded to), got ${JSON.stringify(targetPort ?? null)}`) };
     }
-    let assignedPort = listenPort;
+    const client = conn.client;
+    const lost = () => fail("connection-lost", `connection "${conn.id}" went down while starting the remote forward`);
+    if (!currentClient(conn, client)) return { ok: false, error: lost() };
+    const pending = conn.pendingRemoteForwards ??= new Set();
+    let cancel, assignedPort, bridge;
     try {
       await new Promise((resolve, reject) => {
-        conn.client.forwardIn(listenAddr, listenPort, (error, port) => {
-          if (error) reject(error);
-          else {
-            // sshd reports the port it actually bound, which matters when the
-            // request asked for 0 and is the value the bridge must match.
-            if (Number.isInteger(port) && port > 0) assignedPort = port;
-            resolve();
+        cancel = () => reject(new Error("connection closed"));
+        pending.add(cancel);
+        client.forwardIn(listenAddr, listenPort, (error, port) => {
+          if (error) { reject(error); return; }
+          const boundPort = isPortNumber(port) && port > 0 ? port : listenPort;
+          if (boundPort === 0) {
+            reject(new Error(`the server did not report an assigned listen port for ${listenAddr}:${listenPort}`));
+            return;
           }
+          if (!pending.has(cancel)) {
+            // Disconnect already settled the call. This late success still owns a port.
+            releaseRemote(client, listenAddr, boundPort);
+            return;
+          }
+          assignedPort = boundPort;
+          resolve();
         });
       });
-      if (!Number.isInteger(assignedPort) || assignedPort <= 0) {
-        throw new Error(`the server did not report an assigned listen port for ${listenAddr}:${listenPort}`);
-      }
+      if (!pending.has(cancel) || !currentClient(conn, client)) throw new Error("connection closed");
       // Bridge every accepted remote connection to the local target.
-      const bridge = (info, accept) => {
+      bridge = (info, accept) => {
         // ssh2 emits 'tcp connection' from its own packet dispatch, so nothing
         // thrown here is caught anywhere: one bad event would end the process.
         // The body therefore never lets an exception out, and a failed bridge
@@ -229,7 +258,7 @@ export const withTunnels = (Base) => class extends Base {
           // sshd reports the address the client connected to, not the wildcard
           // the forward was bound to; match a wildcard bind by port only.
           const addressMatches = listenAddr === "0.0.0.0" || listenAddr === "::" || info?.destIP === listenAddr;
-          if (!addressMatches || info?.destPort !== assignedPort) return;
+          if (!currentClient(conn, client) || !addressMatches || info?.destPort !== assignedPort) return;
           stream = accept();
           const socket = net.connect(targetPort, targetHost);
           socket.on("error", () => stream.destroy());
@@ -239,7 +268,7 @@ export const withTunnels = (Base) => class extends Base {
           try { stream?.destroy?.(); } catch {}
         }
       };
-      conn.client.prependListener("tcp connection", bridge);
+      client.prependListener("tcp connection", bridge);
       const bridgeInfo = { kind: "remote", bindAddr: listenAddr, bindPort: assignedPort, bridge };
       conn.tunnels.set(tunnelId, {
         id: tunnelId,
@@ -251,6 +280,7 @@ export const withTunnels = (Base) => class extends Base {
         targetHost,
         targetPort,
         active: true,
+        client,
         bridgeInfo
       });
       return {
@@ -267,14 +297,17 @@ export const withTunnels = (Base) => class extends Base {
         }
       };
     } catch (error) {
-      // A failed forwardIn may still have bound something on the server: undo
-      // it best-effort so a retry does not hit "address already in use".
-      try { conn.client.unforwardIn?.(listenAddr, assignedPort, () => {}); } catch {}
+      if (bridge) {
+        try { client.removeListener("tcp connection", bridge); } catch {}
+      }
+      if (assignedPort !== undefined) releaseRemote(client, listenAddr, assignedPort);
+      if (!currentClient(conn, client) || !pending.has(cancel)) return { ok: false, error: lost() };
       return { ok: false, error: fail("tunnel-start-failed", `remote ${listenAddr}:${listenPort}: ${error.message}`) };
+    } finally {
+      pending.delete(cancel);
     }
   }
 
-  /** Stop a tunnel by id. */
   /**
    * Dynamic SOCKS5 forwarding (the `ssh -D` equivalent): one local listener
    * whose clients choose the destination per connection; each chosen address
@@ -291,46 +324,16 @@ export const withTunnels = (Base) => class extends Base {
     const tunnelId = `tun-${randomUUID().slice(0, 8)}`;
     const bindAddr = normalizeBindAddress(request.bindAddr);
     const bindPort = request.bindPort ?? 0;
-    const record = { id: tunnelId, kind: "dynamic", bindAddr, bindPort, active: true, connections: 0 };
+    const tunnel = { id: tunnelId, kind: "dynamic", active: true, client: conn.client, bindAddr, bindPort, connections: 0 };
     try {
-      const server = net.createServer((socket) => {
-        record.connections += 1;
+      return await startListener(conn, tunnel, (socket, forwardOut) => {
+        tunnel.connections += 1;
         attachSocks5(socket, {
-          // A client that connects and then says nothing must not hold this
-          // socket (and its counter slot) for the life of the process.
           handshakeTimeoutMs: this.config?.socksHandshakeTimeoutMs ?? SOCKS_HANDSHAKE_TIMEOUT_MS,
-          // forwardOut throws synchronously ('Not connected') once the
-          // transport is gone (#32); routed through the callback it becomes
-          // an ordinary SOCKS failure reply instead of a host crash.
-          forwardOut: (host, port, callback) => {
-            try {
-              conn.client.forwardOut("127.0.0.1", 0, host, port, callback);
-            } catch (error) {
-              callback(error);
-            }
-          },
-          onClose: () => { record.connections = Math.max(0, record.connections - 1); }
+          forwardOut,
+          onClose: () => { tunnel.connections -= 1; }
         });
       });
-      await new Promise((resolve, reject) => {
-        server.once("error", reject);
-        server.listen(bindPort, bindAddr, () => resolve());
-      });
-      // Post-listen errors must not crash the host (see tunnelStartLocal).
-      server.on("error", () => {});
-      const address = server.address();
-      record.bindPort = typeof address === "object" && address !== null ? address.port : bindPort;
-      record.server = server;
-      conn.tunnels.set(tunnelId, record);
-      // Same race as the local forward: a transport lost while listen() was in
-      // flight has already run closeConnectionTunnels(), so this listener must
-      // close itself instead of staying bound and invisible.
-      if (conn.dead === true || conn.closing === true) {
-        conn.tunnels.delete(tunnelId);
-        try { server.close(() => {}); } catch {}
-        return { ok: false, error: fail("connection-lost", `connection "${conn.id}" went down while starting the dynamic forward`) };
-      }
-      return { ok: true, value: { tunnelId, kind: "dynamic", bindAddr, bindPort: record.bindPort } };
     } catch (error) {
       return { ok: false, error: fail("tunnel-start-failed", error.message) };
     }
@@ -343,45 +346,33 @@ export const withTunnels = (Base) => class extends Base {
     const tunnel = conn.tunnels.get(request.tunnelId);
     if (tunnel === void 0) return { ok: false, error: fail("no-tunnel", `tunnel "${request.tunnelId}" does not exist on this connection`) };
     try {
-      if (tunnel.kind === "local" || tunnel.kind === "dynamic") {
-        await new Promise((resolve) => {
-          // close() only invokes its callback after every accepted socket has
-          // ended; destroy them first so a live client cannot leave the Stop
-          // button spinning. The timer is a last-resort guard for a socket
-          // that Node has already accepted but not yet registered.
-          const timer = setTimeout(resolve, 1000);
-          timer.unref?.();
-          tunnel.server.close(() => {
-            clearTimeout(timer);
-            resolve();
-          });
-          tunnel.server.closeAllConnections?.();
-        });
-      } else {
-        if (tunnel.bridgeInfo?.bridge) {
-          conn.client.removeListener("tcp connection", tunnel.bridgeInfo.bridge);
-        }
-        // A closed transport can leave unforwardIn without a callback; the
-        // listener is already removed, so the record must not stay stuck.
-        await new Promise((resolve) => {
-          const timer = setTimeout(resolve, 1000);
-          timer.unref?.();
-          try {
-            conn.client.unforwardIn(tunnel.bindAddr, tunnel.bindPort, () => {
-              clearTimeout(timer);
-              resolve();
-            });
-          } catch {
-            clearTimeout(timer);
-            resolve();
-          }
-        });
+      if (!tunnel.stopping) {
+        tunnel.active = false;
+        tunnel.stopping = tunnel.server ? closeListener(tunnel) : stopRemote(tunnel, tunnel.client ?? conn.client);
       }
-      conn.tunnels.delete(request.tunnelId);
+      await tunnel.stopping;
+      if (conn.tunnels.get(tunnel.id) === tunnel) conn.tunnels.delete(tunnel.id);
       return { ok: true, value: { tunnelId: request.tunnelId, stopped: true } };
     } catch (error) {
       return { ok: false, error: fail("tunnel-stop-failed", error.message) };
     }
+  }
+
+  /** Retire forward requests and listeners before disconnect or reconnect. */
+  closeConnectionTunnels(conn) {
+    for (const cancel of conn.pendingRemoteForwards ?? []) cancel();
+    conn.pendingRemoteForwards?.clear();
+    for (const tunnel of conn.tunnels.values()) {
+      tunnel.active = false;
+      if (tunnel.stopping) continue;
+      if (tunnel.server) {
+        void closeListener(tunnel).catch(() => {});
+      } else if (tunnel.bridgeInfo?.bridge) {
+        // The server releases the bind with its SSH transport.
+        try { (tunnel.client ?? conn.client).removeListener("tcp connection", tunnel.bridgeInfo.bridge); } catch {}
+      }
+    }
+    conn.tunnels.clear();
   }
 
   /** List tunnels on a connection. */

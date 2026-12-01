@@ -14,10 +14,9 @@ import {
   saveCommandSnippets, searchCommandSnippets, snippetParameters
 } from "./command-snippets.js";
 import { sshPanelUiSetError } from "../../state/store.js";
-import { resolvePaneTerminal } from "../../state/session-terminals.js";
 import { t } from "../../../i18n/core.js";
 
-export function SnippetsView({ api, active, sessionId, profiles, groups, onFilled, shown = false }) {
+export function SnippetsView({ api, active, targetSessionId, profiles, groups, onFilled, shown = false }) {
   const [items, setItems] = useState(loadCommandSnippets);
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState(null);
@@ -40,12 +39,7 @@ export function SnippetsView({ api, active, sessionId, profiles, groups, onFille
     return () => cancelAnimationFrame(frame);
   }, [shown]);
 
-  // Type into THIS conversation's terminal. `sessionId` is the DSH conversation
-  // id — a PTY id only looks similar. Passing it straight to api.write meant
-  // every snippet failed with no-session, because the host looks the id up in
-  // its terminal table. resolvePaneTerminal owns that translation (and keeps the
-  // older-host fallback of "the connection's only shell").
-  const targetSessionId = resolvePaneTerminal(active, sessionId).sessionId;
+
   const visible = useMemo(
     () => searchCommandSnippets(matchingCommandSnippets(availableCommandSnippets(items), active, profiles), query),
     [items, active, profiles, query]

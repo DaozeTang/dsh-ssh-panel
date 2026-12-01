@@ -17,6 +17,7 @@ function taskStatus(task) {
   if (task.status === "done") return t("已完成");
   if (task.status === "cancelled") return t("已取消");
   if (task.status === "failed") return t("失败");
+  if (task.status === "unknown") return t("提交结果待核对");
   if (task.resuming) return t("正在验证并续传…");
   if (task.verifying) return t("正在计算远端校验值…");
   if (task.writing) return t("远端写入中");
@@ -47,7 +48,7 @@ export function TransferTasks({
                         onClick={() => onCancelAgentTask(task)}
                       />
                     )}
-                    {(task.status === "failed" || task.status === "cancelled") && canDiscardAgentTasks && (
+                    {(task.status === "failed" || task.status === "cancelled" || task.status === "unknown") && canDiscardAgentTasks && (
                       <IconButton
                         icon="trash-outline"
                         size="sm"
@@ -58,7 +59,7 @@ export function TransferTasks({
                     )}
                   </div>
                   <div className="sp-quiet">
-                    {task.status === "running" ? t("进行中") : task.status === "done" ? t("已完成") : task.status === "cancelled" ? t("已取消") : t("失败")}
+                    {taskStatus(task)}
                     {task.error ? ` · ${task.error}` : ""}
                   </div>
                   {task.status === "running" && (
@@ -99,6 +100,7 @@ export function TransferTasks({
                   </div>
                   <div className="sp-quiet">
                     {taskStatus(task)}
+                    {task.completedFiles > 0 && ` · ${t(`已上传 ${task.completedFiles} 个文件`)}`}
                     {task.skipped > 0 ? ` · ${t(`已跳过 ${task.skipped} 个文件`)}` : ""}
                     {task.error ? ` · ${task.error}` : ""}
                   </div>

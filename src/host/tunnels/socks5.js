@@ -160,6 +160,10 @@ export function attachSocks5(socket, { forwardOut, onClose, handshakeTimeoutMs =
           // client now, and a slow channel open must not be killed later while
           // the tunnelled bytes are flowing.
           stopHandshakeTimer();
+          if (closeNotified || socket.destroyed) {
+            stream?.destroy();
+            return;
+          }
           if (error || !stream) { fail(replyCodeForError(error)); return; }
           socket.write(replyBytes(SOCKS_REPLY.SUCCEEDED));
           // One flush, then the parser retires: bytes buffered during the

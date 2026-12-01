@@ -126,12 +126,12 @@ assert.equal(MAX_EDITABLE_BYTES, 10 * 1024 * 1024);
     [/onDragOver=\{[\s\S]{0,120}setDragActive\(true\)/, "dragging over the list highlights the drop zone", files],
     [/onDrop=\{[\s\S]{0,260}upload\(files\)/, "dropping files uploads them through the existing path", files],
     [/visibleEntries = entries === null \? null : filterEntries\(entries, filter\)/, "the filter narrows the rendered listing", files],
-    [/openEditor\(entry\)/, "file rows offer the editor", rowMenu],
+    [/openEditor\(target\)/, "file rows open the captured editor target", rowMenu],
     [/const copy = useCopy\(\)/, "copying goes through the kit clipboard helper (secure context + textarea fallback)", files],
     [/onCopyPath=\{copyPath\}/, "the row menu copies through the pane's handler", files],
     [/joinPath\(cwd, entry\.name\)/, "the copied path is the entry's absolute remote path", files],
     [/\{t\("复制完整路径"\)\}/, "the copy action is a translatable menu item", rowMenu],
-    [/api\.sftpReadFile\(connectionId, path, MAX_EDITABLE_BYTES \+ 1\)/, "the editor reads with the size cap as its bound", editorHook],
+    [/api\.sftpEditorRead\(connectionId, path\)/, "the editor requests a complete snapshot", editorHook],
     [/encodeEditableText\(editing\.text\)/, "saving writes the editor text as UTF-8 bytes", editorHook],
     [/sftpEditorSave\(connectionId, editing\.path, editing\.originalBytes, replacement\)/, "saving checks the original bytes", editorHook],
     [/toggleFavorite\(favorites, cwd\)/, "the star pins the current directory", files],
@@ -255,6 +255,47 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
     await act(async () => menuItem("复制完整路径").click());
     assert.match(document.querySelector(".sp-error").textContent, /无法复制到剪贴板，请手动复制：\/docs\/a\.txt/);
 
+    const editorItem = () => menuItem("在文本编辑器中打开（上限 10 MiB）");
+    const openEditor = async () => {
+      await act(async () => moreButton("a.txt").click());
+      await act(async () => editorItem().click());
+    };
+    api.sftpStat = async () => { throw new Error("stat unavailable"); };
+    const editorBytes = utf8("x".repeat(4 * 1024 * 1024) + "complete tail");
+    const snapshot = { path: "/docs/a.txt", data: editorBytes, bytes: editorBytes.length, truncated: false };
+    for (const incomplete of [{ ...snapshot, truncated: true }, { ...snapshot, bytes: editorBytes.length + 1 }]) {
+      api.sftpEditorRead = async () => incomplete;
+      await openEditor();
+      assert.equal(document.querySelector(".sp-files__code"), null, "a prefix never becomes an editable document");
+      assert.match(document.querySelector(".sp-error").textContent, /读取不完整/);
+    }
+
+    // Keep a menu open across navigation. Opening it must still read and save the named file.
+    const requests = [];
+    api.sftpEditorRead = async (id, path) => { requests.push([id, path]); return snapshot; };
+    await act(async () => moreButton("a.txt").click());
+    await act(async () => document.querySelector(".sp-crumb").click());
+    await act(async () => editorItem().click());
+    assert.deepEqual(requests, [["test", "/docs/a.txt"]]);
+    const textarea = document.querySelector(".sp-files__code");
+    assert.equal(textarea.value.length, editorBytes.length);
+    assert.ok(textarea.value.endsWith("complete tail"));
+    api.sftpEditorSave = async (id, path, expected, bytes) => {
+      assert.equal(id, "test");
+      assert.equal(path, "/docs/a.txt");
+      assert.deepEqual(expected, editorBytes);
+      assert.equal(new TextDecoder().decode(bytes), "my draft");
+      throw new Error("Remote file changed during save");
+    };
+    await act(async () => {
+      const { set } = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value");
+      set.call(textarea, "my draft");
+      textarea.dispatchEvent(new window.Event("input", { bubbles: true }));
+    });
+    await act(async () => [...document.querySelectorAll('[role="dialog"] button')].find((button) => button.textContent === "保存").click());
+    assert.match(document.querySelector('[role="dialog"] .sp-error').textContent, /changed during save/);
+    assert.equal(textarea.value, "my draft", "the rejected save keeps the draft open");
+
     // Exercise the same persistent confirmation host and keyed file pane used in the workbench.
     const deletions = [];
     const listings = [];
@@ -287,6 +328,19 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
     };
     const answer = (label) => act(async () => [...document.querySelectorAll('[role="dialog"] button')]
       .find((button) => button.textContent === label).click());
+    // Completion from an earlier incarnation of the same connection must stay
+    // out of the pane, even if its id matches again when the reply arrives.
+    const lateOpen = Promise.withResolvers();
+    deleteApi.sftpStat = async () => ({ size: 1 });
+    deleteApi.sftpEditorRead = async () => lateOpen.promise;
+    await renderServer("one", "reused");
+    await openEditor();
+    await renderServer("two", "reused");
+    await renderServer("one", "reused");
+    await act(async () => lateOpen.resolve(snapshot));
+    assert.equal(document.querySelector(".sp-files__code"), null, "an old read cannot open a new connection's editor");
+    assert.equal(document.querySelector(".sp-error"), null);
+
     await renderServer("one");
     await requestDelete("a.txt");
     assert.ok(document.querySelector('[role="dialog"]').textContent.includes("/docs/a.txt"));

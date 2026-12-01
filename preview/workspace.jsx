@@ -12,7 +12,7 @@
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 import { SshPanel } from "../src/client/shell/SshPanel.jsx";
-import { sshPanelUiSetActiveConnection, sshPanelUiSetConnections, sshPanelUiSetFeatures } from "../src/client/state/store.js";
+import { sshPanelUiSetFeatures } from "../src/client/state/store.js";
 import { installStyles } from "../src/client/ui/styles.js";
 import { createMockApi } from "./mock-api.js";
 
@@ -76,14 +76,4 @@ function App() {
   );
 }
 
-// Seed the connection store BEFORE the first render: the panel treats "no
-// connections yet" as "nothing selected" and would fall back to the terminal
-// tab before the first paint.
-async function boot() {
-  const value = await api.list();
-  sshPanelUiSetConnections(value.connections);
-  sshPanelUiSetActiveConnection(value.activeConnectionId);
-  createRoot(document.getElementById("root")).render(<App />);
-}
-
-void boot();
+createRoot(document.getElementById("root")).render(<App />);

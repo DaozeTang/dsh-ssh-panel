@@ -16,7 +16,9 @@ import { fileURLToPath } from "node:url";
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 rmSync(resolve(rootDir, "lib", "chunks"), { recursive: true, force: true });
 
-await build({
+const { metafile } = await build({
+  absWorkingDir: rootDir,
+  metafile: true,
   entryPoints: {
     index: resolve(rootDir, "src/index.js"),
     typert: resolve(rootDir, "src/rpc/typert.js"),
@@ -40,4 +42,6 @@ for (const file of ["index.js", "typert.js", "remote.js", "terminal-backend.js"]
   const path = resolve(rootDir, "lib", file);
   writeFileSync(path, readFileSync(path, "utf8").replace(/[ \t]+$/gm, ""), "utf8");
 }
+// The release packager needs the emitted chunk names, which change with their content.
+writeFileSync(resolve(rootDir, "lib/.host-outputs.json"), JSON.stringify(Object.keys(metafile.outputs).sort(), null, 2) + "\n");
 console.log("build-host: wrote lib/index.js, lib/typert.js, lib/remote.js, lib/terminal-backend.js");

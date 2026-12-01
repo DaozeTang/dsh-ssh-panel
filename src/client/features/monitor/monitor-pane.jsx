@@ -12,7 +12,7 @@
  *   coalesces duplicate requests from two panes anyway.
  */
 import * as React from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Badge, Button, Card, EmptyState, ErrorNote, IconButton, Notice, ProgressBar, SegmentedControl, useCopy, toast
 } from "../../ui/kit.jsx";
@@ -136,26 +136,30 @@ function snapshotText(sample, connection) {
   return lines.join("\n");
 }
 
-export function MonitorPane({ api, connection, sessionId, active = true, onOpenTerminal }) {
+export function MonitorPane(props) {
+  const [paused, setPaused] = useState(false);
+  const historyRef = useRef(new Map());
+  return <ConnectionMonitor key={props.connection?.connectionId ?? ""} {...props} paused={paused} setPaused={setPaused} historyRef={historyRef} />;
+}
+
+function ConnectionMonitor({ api, connection, sessionId, active = true, onOpenTerminal, paused, setPaused, historyRef }) {
   const [sample, setSample] = useState(null);
   const [error, setError] = useState(null);
-  const [paused, setPaused] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [hostMismatch, setHostMismatch] = useState(false);
   const [intervalMs, setIntervalMs] = useState(readInterval);
-  const historyRef = useRef(new Map());
-  // One request at a time: a 4-s probe on a slow tailnet link must not stack
-  // another request every two seconds, and a manual retry must not race one.
+  const epoch = useRef(0);
   const inFlightRef = useRef(false);
   const copy = useCopy();
   const connectionId = connection?.connectionId ?? null;
 
-  // A different server is a different dashboard: drop the previous one instead
-  // of showing its numbers under a new hostname for two seconds.
-  useEffect(() => {
-    setSample(null);
-    setError(null);
-    setHostMismatch(false);
-  }, [connectionId]);
+  useLayoutEffect(() => {
+    setBusy(false);
+    return () => {
+      epoch.current++;
+      inFlightRef.current = false;
+    };
+  }, [api, active, paused]);
 
   const remember = useCallback((id, value) => {
     if (id === null || value?.supported !== true) return;
@@ -172,69 +176,23 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
       const rates = value.network.map((iface) => iface.rxBytesPerSec).filter((rate) => typeof rate === "number");
       if (rates.length > 0) pushPoint(entry.rx, rates.reduce((sum, rate) => sum + rate, 0));
     }
-  }, []);
+  }, [historyRef]);
 
-  useEffect(() => {
-    if (!active || paused || connectionId === null) return undefined;
-    let cancelled = false;
-    let timer = null;
-    const apply = (value) => {
-      remember(connectionId, value);
-      setSample(value);
-      setError(null);
-      setHostMismatch(false);
-    };
-    const fail = (cause) => {
-      if (hostMethodMissing(cause)) {
-        setHostMismatch(true);
-        setError({ code: "host-method-missing", message: hostMismatchText() });
-        return;
-      }
-      setError({ code: cause?.code ?? "monitor-failed", message: cause?.message ?? String(cause) });
-    };
-    const tick = async () => {
-      // An occluded window does not need a probe every two seconds; the next
-      // visible tick catches up and the host keeps the sampler warm anyway.
-      if (inFlightRef.current) return;
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-      inFlightRef.current = true;
-      try {
-        const value = await api.systemStats(connectionId);
-        if (cancelled) return;
-        apply(value);
-      } catch (cause) {
-        if (cancelled) return;
-        fail(cause);
-      } finally {
-        inFlightRef.current = false;
-      }
-    };
-    // A stale host is not asked again until the slow retry beat: the first
-    // failure already proved the endpoint is absent.
-    if (!hostMismatch) void tick();
-    // A 404 is deterministic until the host half is reloaded; retry on a slow
-    // beat so a later DSH restart or hot reload heals without a page refresh.
-    timer = setInterval(() => { void tick(); }, hostMismatch ? HOST_MISMATCH_RETRY_MS : intervalMs);
-    const onVisibility = () => { if (document.visibilityState === "visible") void tick(); };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      cancelled = true;
-      if (timer !== null) clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [api, connectionId, active, paused, intervalMs, hostMismatch, remember]);
-
-  const refreshNow = useCallback(async () => {
-    if (connectionId === null) return;
-    if (inFlightRef.current) return;
+  const refresh = useCallback(async (force = false) => {
+    if (!active || connectionId === null || (paused && !force) || inFlightRef.current) return;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    const request = epoch.current;
     inFlightRef.current = true;
+    setBusy(true);
     try {
-      const value = await api.systemStats(connectionId, true);
+      const value = await api.systemStats(connectionId, force);
+      if (request !== epoch.current) return;
       remember(connectionId, value);
       setSample(value);
       setError(null);
       setHostMismatch(false);
     } catch (cause) {
+      if (request !== epoch.current) return;
       if (hostMethodMissing(cause)) {
         setHostMismatch(true);
         setError({ code: "host-method-missing", message: hostMismatchText() });
@@ -242,9 +200,32 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
         setError({ code: cause?.code ?? "monitor-failed", message: cause?.message ?? String(cause) });
       }
     } finally {
-      inFlightRef.current = false;
+      if (request === epoch.current) {
+        inFlightRef.current = false;
+        setBusy(false);
+      }
     }
-  }, [api, connectionId, remember]);
+  }, [api, connectionId, active, paused, remember]);
+
+  useEffect(() => {
+    if (!active || connectionId === null) return undefined;
+    const tick = () => { void refresh(); };
+    if (!hostMismatch) tick();
+    const timer = paused ? undefined : setInterval(tick, hostMismatch ? HOST_MISMATCH_RETRY_MS : intervalMs);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") tick();
+      else {
+        epoch.current++;
+        inFlightRef.current = false;
+        setBusy(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [connectionId, active, paused, intervalMs, hostMismatch, refresh]);
 
   const changeInterval = useCallback((next) => {
     if (!INTERVALS.includes(next)) return;
@@ -255,7 +236,11 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
   const copySnapshot = useCallback(async () => {
     const text = snapshotText(sample, connection);
     if (text === "") return;
-    if (!(await copy(text, t("快照已复制")))) toast(t("复制失败，请手动选择文本。"), { tone: "error" });
+    const request = epoch.current;
+    const ok = await copy(text);
+    if (request !== epoch.current) return;
+    if (ok) toast(t("快照已复制"));
+    else toast(t("复制失败，请手动选择文本。"), { tone: "error" });
   }, [sample, connection, copy]);
 
   const history = connectionId === null ? undefined : historyRef.current.get(connectionId);
@@ -266,7 +251,7 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
   const interfaces = Array.isArray(sample?.network) ? sample.network : [];
   const processes = sample?.processes ?? null;
   const backoff = error?.code === "probe-backoff";
-  const waiting = sample === null && error === null;
+  const waiting = busy && sample === null && error === null;
   const hostName = sample?.host?.hostname ?? connection?.name ?? connection?.host ?? DASH;
   // WHO answers, next to WHERE: "tangdz@web-prod-03" plus that account's home.
   // Two SSH accounts on one host are otherwise identical here, and the home
@@ -307,7 +292,7 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
         </div>
         <div className="sp-monitor__actions">
           {paused && <Badge tone="warn">{t("已暂停")}</Badge>}
-          <IconButton icon="refresh-outline" label={t("刷新")} size="sm" disabled={connectionId === null} onClick={() => { void refreshNow(); }} />
+          <IconButton icon="refresh-outline" label={t("刷新")} size="sm" aria-busy={busy} disabled={connectionId === null || busy} onClick={() => { void refresh(true); }} />
           <IconButton
             icon={paused ? "play-outline" : "pause-outline"}
             label={paused ? t("继续采样") : t("暂停采样")}
@@ -319,7 +304,7 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
       </header>
 
       {error !== null && !backoff && (
-        <ErrorNote action={<Button variant="ghost" size="sm" onClick={() => { void refreshNow(); }}>{t("重试")}</Button>}>
+        <ErrorNote action={<Button variant="ghost" size="sm" onClick={() => { void refresh(true); }}>{t("重试")}</Button>}>
           {error.message}
         </ErrorNote>
       )}

@@ -3,6 +3,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
+import { mutateRecords, nextRecordTime, unsetRecordSecrets } from "../resources/record-mutation.js";
 import { fail } from "../../rpc/envelope.js";
 import { EXEC_POLICY_MODES } from "../policy/safety.js";
 import { t } from "../../i18n/core.js";
@@ -54,6 +55,10 @@ export const withResources = (Base) => class extends Base {
     return { groupId, name: record.name, profileCount };
   }
 
+  reusableProfileConnection(profileId, candidates = this.connections.values()) {
+    return findReusableProfileConnection(candidates, profileId, this.requireProfileTable());
+  }
+
   async profilePublic(profileId, record) {
     const shared = record.credentialId ? this.requireCredentialTable().get(record.credentialId) : undefined;
     const refs = shared ? sharedCredentialRefs(record.credentialId) : profileCredentialRefs(profileId);
@@ -64,7 +69,7 @@ export const withResources = (Base) => class extends Base {
       this.ctx.credentials.describe(credentialRef(refs.passphrase)),
       this.ctx.credentials.describe(credentialRef(secondaryRef))
     ]);
-    const connected = [...this.connections.values()].some((connection) => connection.profileId === profileId);
+    const connected = this.reusableProfileConnection(profileId) !== null;
     const group = record.groupId === null ? undefined : this.requireGroupTable().get(record.groupId);
     return {
       profileId,
@@ -93,7 +98,7 @@ export const withResources = (Base) => class extends Base {
   async profileConnectionStatus() {
     const ids = new Set();
     for (const connection of this.connections.values()) {
-      if (connection.profileId && !connection.dead) ids.add(connection.profileId);
+      if (connection.profileId && this.reusableProfileConnection(connection.profileId, [connection])) ids.add(connection.profileId);
     }
     return { ok: true, value: { profileIds: [...ids] } };
   }
@@ -138,10 +143,12 @@ export const withResources = (Base) => class extends Base {
       }
 
       const byName = new Map(entries.map((entry) => [key(entry.name), entry]));
+      const modeFor = (entry) => entry.hostKeyMode ?? request.selection.fallbackHostKeyMode;
       const available = new Map();
       for (const [name, profile] of existing) {
         const entry = byName.get(name);
-        if (entry && !entry.unsupported && profile.host === entry.host && profile.port === entry.port && profile.username === entry.username) {
+        if (entry && !entry.unsupported && profile.host === entry.host && profile.port === entry.port && profile.username === entry.username
+          && (entry.strictHostKeyChecking === null || modeFor(entry) === (profile.hostKeyMode ?? DEFAULT_HOST_KEY_MODE))) {
           available.set(name, profile.profileId);
         }
       }
@@ -156,7 +163,7 @@ export const withResources = (Base) => class extends Base {
       // Save dependencies first so a missing or failed jump is never imported
       // as an accidental direct connection. Store every hop in configured order.
       while (pending.length) {
-        const index = pending.findIndex((entry) => !entry.unsupported
+        const index = pending.findIndex((entry) => !entry.unsupported && modeFor(entry)
           && new Set(entry.hops.map(key)).size === entry.hops.length
           && entry.hops.every((hop) => key(hop) !== key(entry.name) && available.has(key(hop))));
         if (index < 0) {
@@ -175,8 +182,10 @@ export const withResources = (Base) => class extends Base {
             };
             const missing = entry.hops.filter((hop) => !available.has(key(hop)));
             const repeated = new Set(entry.hops.map(key)).size !== entry.hops.length;
-            const reason = entry.unsupported ? "unsupported" : repeated ? "repeated" : hasCycle(key(entry.name)) ? "cycle" : "missing";
-            details.push({ name: entry.name, reason, items: entry.unsupported ? entry.issues : missing });
+            const issues = [...entry.issues];
+            if (!modeFor(entry)) issues.push(`StrictHostKeyChecking=${entry.strictHostKeyChecking}`);
+            const reason = issues.length ? "unsupported" : repeated ? "repeated" : hasCycle(key(entry.name)) ? "cycle" : "missing";
+            details.push({ name: entry.name, reason, items: issues.length ? issues : missing });
             failed.push(entry.name);
           }
           break;
@@ -184,7 +193,7 @@ export const withResources = (Base) => class extends Base {
         const [entry] = pending.splice(index, 1);
         const result = await this.profileSave({
           name: entry.name, host: entry.host, port: entry.port, username: entry.username, authKind: entry.authKind,
-          groupId: request.selection.groupId,
+          hostKeyMode: modeFor(entry), groupId: request.selection.groupId,
           proxyJump: entry.hops.map((hop) => ({ profileId: available.get(key(hop)) }))
         });
         if (result.ok) {
@@ -238,14 +247,22 @@ export const withResources = (Base) => class extends Base {
   }
 
   async profileSave(request) {
+    return mutateRecords(this, () => this.profileSaveLocked(request));
+  }
+
+  async profileSaveLocked(request) {
     try {
       const table = this.requireProfileTable();
-      const profileId = request.profileId ?? randomUUID();
+      const profileId = request.profileId ?? request.createId ?? randomUUID();
       const previous = table.get(profileId);
+      if (request.createId) {
+        if (request.profileId) throw new Error("Invalid SSH profile creation request");
+        if (previous) return { ok: true, value: await this.profileSaveValue(profileId, previous) };
+      }
       if (request.profileId !== undefined && previous === undefined) {
         return { ok: false, error: fail("no-profile", `SSH resource "${profileId}" does not exist`) };
       }
-      const now = new Date().toISOString();
+      const now = nextRecordTime(previous);
       // Omitted means "keep the previous group": a partial update (a
       // script, an older panel) must not silently ungroup the server.
       const groupId = Object.hasOwn(request, "groupId")
@@ -304,6 +321,7 @@ export const withResources = (Base) => class extends Base {
         updatedAt: now
       };
       await table.put(profileId, record);
+      const value = await this.profileSaveValue(profileId, record);
       // Remember this username as the new-server default:
       // no manual knob — the next empty form simply starts where the last save
       // ended. Best effort; a settings hiccup must not fail the save.
@@ -311,27 +329,44 @@ export const withResources = (Base) => class extends Base {
         this.defaultUsername = record.username;
         await this.patchSettingsRecord((previous) => ({ ...previous, defaultUsername: record.username }));
       } catch {}
-      return {
-        ok: true,
-        value: {
-          profile: await this.profilePublic(profileId, record),
-          credentialRefs: { ...(record.credentialId ? sharedCredentialRefs(record.credentialId) : profileCredentialRefs(profileId)), proxyJumpPasswords: (record.proxyJump ?? []).map((_, index) => profileJumpPasswordRef(profileId, index)), proxyJumpPrivateKeys: (record.proxyJump ?? []).map((_, index) => profileJumpPrivateKeyRef(profileId, index)), proxyJumpPassphrases: (record.proxyJump ?? []).map((_, index) => profileJumpPassphraseRef(profileId, index)) }
-        }
-      };
+      return { ok: true, value };
     } catch (error) {
       return { ok: false, error: fail("profile-save-failed", error.message) };
     }
   }
 
+  async profileSaveValue(profileId, record) {
+    return {
+      profile: await this.profilePublic(profileId, record),
+      credentialRefs: {
+        ...(record.credentialId ? sharedCredentialRefs(record.credentialId) : profileCredentialRefs(profileId)),
+        proxyJumpPasswords: (record.proxyJump ?? []).map((_, i) => profileJumpPasswordRef(profileId, i)),
+        proxyJumpPrivateKeys: (record.proxyJump ?? []).map((_, i) => profileJumpPrivateKeyRef(profileId, i)),
+        proxyJumpPassphrases: (record.proxyJump ?? []).map((_, i) => profileJumpPassphraseRef(profileId, i))
+      }
+    };
+  }
+
   async profileDelete(request) {
+    return mutateRecords(this, () => this.profileDeleteLocked(request));
+  }
+
+  async profileDeleteLocked(request) {
     try {
       const table = this.requireProfileTable();
       const record = table.get(request.profileId);
       if (record === undefined) return { ok: true, value: { deleted: false } };
+      if (request.onlyIfNew && record.updatedAt !== record.createdAt) return { ok: true, value: { deleted: false } };
+      const dependent = [...table.entries()].find(([, profile]) => profile.proxyJump?.some((hop) => hop.profileId === request.profileId));
+      if (dependent) return { ok: false, error: fail("profile-in-use", t(`资源“${dependent[1].name}”仍使用这台跳板机，请先修改其跳板配置。`)) };
       const refs = profileCredentialRefs(request.profileId);
       // Only names derived from this resource id are ever removed. A live SSH
       // transport keeps running; deletion only forgets future quick-connect.
-      await Promise.all([...Object.values(refs), ...Array.from({ length: 8 }, (_, index) => [profileJumpPasswordRef(request.profileId, index), profileJumpPrivateKeyRef(request.profileId, index), profileJumpPassphraseRef(request.profileId, index)]).flat()].map(async (ref) => await this.ctx.credentials.unset(credentialRef(ref))));
+      await unsetRecordSecrets(this.ctx.credentials, Object.values(refs));
+      // Old profiles may still own slots from a previously longer jump chain.
+      for (let index = 0; index < 8; index++) {
+        await unsetRecordSecrets(this.ctx.credentials, [profileJumpPasswordRef(request.profileId, index), profileJumpPrivateKeyRef(request.profileId, index), profileJumpPassphraseRef(request.profileId, index)]);
+      }
       await table.delete(request.profileId);
       // A remote-workspace binding without its resource is unmanageable: the
       // editor only lists bindings of an existing resource, so an orphan row
@@ -368,10 +403,9 @@ export const withResources = (Base) => class extends Base {
     try {
       const record = this.requireProfileTable().get(request.profileId);
       if (record === undefined) return { ok: false, error: fail("no-profile", `SSH resource "${request.profileId}" does not exist`) };
-      const reusable = findReusableProfileConnection([...this.connections.values()], request.profileId, {
-        reuseExisting: request.reuseExisting,
-        hasProxyJumpOverride: request.proxyJumpProfileIds?.length > 0
-      });
+      // An explicit empty list also overrides the saved route (direct connection).
+      const ephemeralProfileRoute = request.proxyJumpProfileIds !== undefined || request.activate === false;
+      const reusable = request.reuseExisting && !ephemeralProfileRoute && this.reusableProfileConnection(request.profileId);
       if (reusable) {
         const value = { connectionId: reusable.id, host: reusable.host, port: reusable.port, username: reusable.username };
         if (reusable.name !== undefined) value.name = reusable.name;
@@ -430,7 +464,11 @@ export const withResources = (Base) => class extends Base {
         // the process-global compatibility pointer.
  ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
  ...(proxyJump.length > 0 ? { proxyJump } : {})
-      }, request.profileId, { activate: request.activate !== false });
+      }, request.profileId, {
+        activate: request.activate !== false,
+        ephemeralProfileRoute,
+        requireSavedRoute: !ephemeralProfileRoute
+      });
     } catch (error) {
       return { ok: false, error: fail("profile-connect-failed", error.message) };
     }

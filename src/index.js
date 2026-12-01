@@ -147,9 +147,39 @@ export default class SshPanelService extends SshPanelServiceCore {
     // opens for one owner must not both conclude "no terminal yet" and create a
     // PTY each. It also keeps tty learning unambiguous — one new shell appears
     // on the transport at a time.
-    const queued = Promise.resolve(conn.openQueue).then(() => this.openOwnedSession(conn, request, ownerSessionId));
+    return this.queueTerminalChange(conn, () => this.openOwnedSession(conn, request, ownerSessionId));
+  }
+
+  queueTerminalChange(conn, change) {
+    const queued = Promise.resolve(conn.openQueue).then(change);
     conn.openQueue = queued.then(() => undefined, () => undefined);
     return queued;
+  }
+
+  /** Closing a server tab releases this conversation’s terminals on this transport. */
+  async closeOwnerTab({ connectionId, sessionId }) {
+    const conn = this.connections.get(connectionId);
+    const unchanged = { ok: true, value: { closed: 0, disconnected: false } };
+    if (conn === undefined) return unchanged;
+    return this.queueTerminalChange(conn, async () => {
+      if (this.connections.get(connectionId) !== conn) return unchanged;
+      const owner = normalizeOwner(sessionId);
+      let closed = 0;
+      for (const id of [...conn.sessions]) {
+        const terminal = this.sessions.get(id);
+        if (terminal !== undefined && normalizeOwner(terminal.ownerSessionId) === owner) {
+          const result = await this.closeSession({ sessionId: id });
+          if (result.ok) closed++;
+        }
+      }
+      const hasLiveTerminal = [...conn.sessions].some((id) => this.sessions.get(id)?.exited === null);
+      if (hasLiveTerminal || this.connections.get(connectionId) !== conn) {
+        return { ok: true, value: { closed, disconnected: false } };
+      }
+      const result = await this.disconnect({ connectionId });
+      if (!result.ok) return result;
+      return { ok: true, value: { closed, disconnected: true } };
+    });
   }
 
   /**
@@ -180,7 +210,7 @@ export default class SshPanelService extends SshPanelServiceCore {
     if ((conn.sessions?.size ?? 0) >= MAX_SESSIONS_PER_CONNECTION) {
       return { ok: false, error: fail("terminal-limit", t("这条连接上的终端数量已达上限。服务器的单连接并发通道数有限制（sshd MaxSessions），可以在服务器端调高它，或另开一条连接到同一台机器。")) };
     }
-    if (!(await this.ensureAlive(conn))) {
+    if (!(await this.ensureAlive(conn)) || this.connections.get(request.connectionId) !== conn) {
       return { ok: false, error: fail("connection-lost", `connection "${request.connectionId}" is down and could not be re-established`) };
     }
     const sessionId = randomUUID();

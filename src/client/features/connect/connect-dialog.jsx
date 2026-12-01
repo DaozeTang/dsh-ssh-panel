@@ -11,6 +11,7 @@
  * memory only.
  */
 import * as React from "react";
+import { recordSave } from "../resources/create-record.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Badge, Button, Checkbox, Dialog, ErrorNote, Field, Icon, IconButton, Menu, MenuItem, MenuLabel,
@@ -26,6 +27,8 @@ export function ConnectDialog({ api, credentials, sessionId, open, onClose, onCo
   const [pickedProfileId, setPickedProfileId] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerRef = useRef(null);
+  const saveController = useRef(null);
+  saveController.current ??= recordSave(api, "profile", undefined);
   const keyFileRef = useRef(null);
 
   const [form, setForm] = useState({
@@ -58,10 +61,11 @@ export function ConnectDialog({ api, credentials, sessionId, open, onClose, onCo
   // not greet the next visitor with its error.
   useEffect(() => {
     if (!open) return;
+    saveController.current = recordSave(api, "profile");
     setError(null);
     setStatus(null);
     setBusy(false);
-  }, [open]);
+  }, [open, api]);
 
   const groups = useMemo(() => {
     const map = new Map();
@@ -84,6 +88,17 @@ export function ConnectDialog({ api, credentials, sessionId, open, onClose, onCo
     });
     onDataChanged?.();
     onClose();
+  };
+
+  const cancel = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await saveController.current.discard();
+      onClose();
+    } catch (cause) {
+      setError(cause?.message ?? String(cause));
+    } finally { setBusy(false); }
   };
 
   const guard = () => {
@@ -187,7 +202,7 @@ export function ConnectDialog({ api, credentials, sessionId, open, onClose, onCo
       // (the password/key fields are hidden while a credential is selected), so
       // the very first connect after "save and connect" failed.
       const sharedCredentialId = form.credentialId === "" ? null : form.credentialId;
-      const saved = await api.profileSave({
+      const saved = await saveController.current.save({
         name: form.name.trim(),
         host: form.host.trim(),
         port: Number(form.port) || 22,
@@ -197,25 +212,28 @@ export function ConnectDialog({ api, credentials, sessionId, open, onClose, onCo
         groupId: null,
         credentialId: sharedCredentialId,
         proxyJump: proxyJumps.map((hop) => ({ profileId: hop.profileId }))
+      }, async (refs) => {
+        // Inline secrets belong to THIS resource only; with a shared credential
+        // the credential store already holds them and the profile refs must stay
+        // untouched (and must never receive a stale value left in the hidden
+        // field).
+        if (sharedCredentialId === null) {
+          const primaryRef = form.authKind === "password" ? refs.password : refs.privateKey;
+          const secret = form.authKind === "password" ? form.password : form.privateKey;
+          if (secret !== "") {
+            const response = await credentials.set(primaryRef, secret);
+            if (response && response.ok === false) throw new Error(response.error?.message ?? t("无法保存凭据"));
+          }
+          if (form.authKind === "key" && form.passphrase !== "") {
+            const response = await credentials.set(refs.passphrase, form.passphrase);
+            if (response && response.ok === false) throw new Error(response.error?.message ?? t("无法保存私钥口令"));
+          }
+        }
       });
-      // Inline secrets belong to THIS resource only; with a shared credential
-      // the credential store already holds them and the profile refs must stay
-      // untouched (and must never receive a stale value left in the hidden
-      // field).
-      if (sharedCredentialId === null) {
-        const primaryRef = form.authKind === "password" ? saved.credentialRefs.password : saved.credentialRefs.privateKey;
-        const secret = form.authKind === "password" ? form.password : form.privateKey;
-        if (secret !== "") {
-          const response = await credentials.set(primaryRef, secret);
-          if (response && response.ok === false) throw new Error(response.error?.message ?? t("无法保存凭据"));
-        }
-        if (form.authKind === "key" && form.passphrase !== "") {
-          const response = await credentials.set(saved.credentialRefs.passphrase, form.passphrase);
-          if (response && response.ok === false) throw new Error(response.error?.message ?? t("无法保存私钥口令"));
-        }
-      }
       const profileId = saved?.profile?.profileId;
       if (profileId === undefined) throw new Error(t("保存资源后未能取得 profileId"));
+      setProfiles((items) => [...items.filter((item) => item.profileId !== profileId), saved.profile]);
+      setPickedProfileId(profileId);
       const connection = await api.profileConnect({ profileId, readyTimeout: 15000, retries: 0, sessionId });
       setStatus(null);
       await finishConnect(connection.connectionId);
@@ -253,13 +271,13 @@ export function ConnectDialog({ api, credentials, sessionId, open, onClose, onCo
   return (
     <Dialog
       open={open}
-      onClose={busy ? () => {} : onClose}
+      onClose={cancel}
       title={t("连接服务器")}
       description={t("连接后终端会在右侧打开；切换到其他标签不会断开。")}
       width="wide"
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>{t("取消")}</Button>
+          <Button variant="ghost" onClick={cancel} disabled={busy}>{t("取消")}</Button>
           <span className="sp-spacer" />
           {pickedProfileId === "" && (
             <Button variant="secondary" onClick={saveAndConnect} disabled={busy || form.host.trim() === ""} title={t("保存为 SSH 资源并连接（认证信息存入本机 DSH 凭据库）")}>

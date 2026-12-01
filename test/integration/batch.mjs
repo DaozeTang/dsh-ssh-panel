@@ -107,6 +107,21 @@ service.batchTasks = new Map();
   assert.equal(good.ok, true);
 }
 
+// A completed SSH request may carry an unsuccessful or unknown shell outcome.
+{
+  const exitCodes = new Map([["clean", 0], ["failed", 1], ["unknown", null]]);
+  service.runCommandOnProfile = async (profileId) => ({
+    ok: true, value: { name: profileId, host: "host", exitCode: exitCodes.get(profileId), stdout: "partial", stderr: "details" }
+  });
+  const task = service.batchPlan({ command: "date" }).value.task;
+  const result = await service.batchRun({ batchId: task.batchId, profileIds: [...exitCodes.keys()] });
+  const rows = result.value.results;
+  assert.deepEqual(rows.map((row) => row.ok), [true, false, false]);
+  assert.deepEqual(rows.map((row) => row.exitCode), [0, 1, null]);
+  assert.ok(rows[1].error && rows[2].error && rows[1].error !== rows[2].error);
+  assert.ok(rows.every((row) => row.stdout === "partial" && row.stderr === "details"));
+}
+
 // ── batchRun: a command killed by the deadline is not a success ──
 // The row used to be rebuilt without timedOut/truncated and with ok:true, so
 // a host whose command was killed (exit status unknown, output cut) rendered

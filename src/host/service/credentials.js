@@ -3,6 +3,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
+import { mutateRecords, nextRecordTime, unsetRecordSecrets } from "../resources/record-mutation.js";
 import { fail } from "../../rpc/envelope.js";
 import { t } from "../../i18n/core.js";
 import { sharedCredentialRefs } from "./models.js";
@@ -77,25 +78,41 @@ export const withCredentials = (Base) => class extends Base {
   }
 
   async credentialSave(request) {
+    return mutateRecords(this, () => this.credentialSaveLocked(request));
+  }
+
+  async credentialSaveLocked(request) {
     try {
       const table = this.requireCredentialTable();
-      const credentialId = request.credentialId ?? randomUUID();
+      const credentialId = request.credentialId ?? request.createId ?? randomUUID();
       const previous = table.get(credentialId);
+      const refs = sharedCredentialRefs(credentialId);
+      const describe = async (record) => ({ credential: await this.credentialPublic(credentialId, record), credentialRefs: refs });
+      if (request.createId) {
+        if (request.credentialId) throw new Error("Invalid SSH credential creation request");
+        if (previous) return { ok: true, value: await describe(previous) };
+      }
       if (request.credentialId !== undefined && previous === undefined) return { ok: false, error: fail("no-credential", `SSH credential "${credentialId}" does not exist`) };
-      const now = new Date().toISOString();
+      const now = nextRecordTime(previous);
       const record = { name: request.name.trim(), authKind: request.authKind, createdAt: previous?.createdAt ?? now, updatedAt: now };
+      const value = await describe(record);
       await table.put(credentialId, record);
-      return { ok: true, value: { credential: await this.credentialPublic(credentialId, record), credentialRefs: sharedCredentialRefs(credentialId) } };
+      return { ok: true, value };
     } catch (error) { return { ok: false, error: fail("credential-save-failed", error.message) }; }
   }
 
   async credentialDelete(request) {
+    return mutateRecords(this, () => this.credentialDeleteLocked(request));
+  }
+
+  async credentialDeleteLocked(request) {
     try {
       const table = this.requireCredentialTable();
-      if (table.get(request.credentialId) === undefined) return { ok: true, value: { deleted: false } };
+      const record = table.get(request.credentialId);
+      if (!record || (request.onlyIfNew && record.updatedAt !== record.createdAt)) return { ok: true, value: { deleted: false } };
       const usedBy = [...this.requireProfileTable().entries()].find(([, profile]) => profile.credentialId === request.credentialId || profile.proxyJump?.some((hop) => hop.credentialId === request.credentialId));
       if (usedBy) return { ok: false, error: fail("credential-in-use", t("此凭据仍被 SSH 资源或跳板机引用；请先改用其他凭据")) };
-      await Promise.all(Object.values(sharedCredentialRefs(request.credentialId)).map(async (ref) => await this.ctx.credentials.unset(credentialRef(ref))));
+      await unsetRecordSecrets(this.ctx.credentials, Object.values(sharedCredentialRefs(request.credentialId)));
       await table.delete(request.credentialId);
       return { ok: true, value: { deleted: true } };
     } catch (error) { return { ok: false, error: fail("credential-delete-failed", error.message) }; }

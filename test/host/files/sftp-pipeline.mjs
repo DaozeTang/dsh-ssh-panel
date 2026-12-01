@@ -12,7 +12,7 @@ test("out-of-order writes advance only the contiguous prefix", async () => {
   const data = Buffer.alloc(source.length);
   const seen = [];
   const sftp = {
-    open(_path, _flags, cb) { cb(null, 1); },
+    open(_path, _flags, mode, cb) { assert.equal(mode, 0o600); cb(null, 1); },
     write(_handle, bytes, _start, length, offset, cb) {
       setTimeout(() => { bytes.copy(data, offset); cb(null); }, offset === 0 ? 30 : 0);
     },
@@ -35,7 +35,7 @@ test("write failure and cancellation close the remote handle", async () => {
       let closed = false;
       const controller = new AbortController();
       const sftp = {
-        open(_path, _flags, cb) { cb(null, 1); },
+        open(_path, _flags, mode, cb) { assert.equal(mode, 0o600); cb(null, 1); },
         write(_handle, _data, _start, _length, _offset, cb) { if (cancel) controller.abort(new Error("cancelled")); else cb(new Error("write failed")); },
         close(_handle, cb) { closed = true; cb(null); }
       };

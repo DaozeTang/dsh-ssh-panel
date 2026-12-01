@@ -15,7 +15,9 @@
  * accepting the unpadded form would decode two different strings to the same
  * bytes (a signature/collision surface for anything that hashes the payload).
  */
-const CANONICAL_BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+// Length is checked separately. Repeating a four-character group here uses
+// V8 regexp stack space for every group in a multi-MiB editor buffer.
+const CANONICAL_BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 /**
  * Base64-decode a wire payload into bytes.

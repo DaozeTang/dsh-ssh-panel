@@ -6,10 +6,9 @@
  */
 import { useSyncExternalStore } from "react";
 import { requestPaneOpen } from "./pane-selection.js";
+import { t } from "../../i18n/core.js";
 
 let snapshot = {
-  connections: [],
-  activeConnectionId: null,
   features: null,
   // A settings-page "进入项目" request gives the first mounted SSH pane a
   // starting SFTP directory matching the guarded terminal cd.
@@ -63,8 +62,53 @@ export function sshPanelUiRequestSurface() {
   surfaceOpener?.();
 }
 
-export function sshPanelUiSetConnections(connections) {
-  set({ connections });
+const emptyConnectionList = { connections: [], activeConnectionId: null, loaded: false, error: null };
+const connectionLists = new Map();
+
+export function connectionListSnapshot(sessionId) {
+  return connectionLists.get(sessionId)?.snapshot ?? emptyConnectionList;
+}
+
+export function subscribeConnectionList(sessionId, listener) {
+  let list = connectionLists.get(sessionId);
+  if (!list) {
+    list = { snapshot: emptyConnectionList, listeners: new Set(), request: null };
+    connectionLists.set(sessionId, list);
+  }
+  list.listeners.add(listener);
+  return () => {
+    list.listeners.delete(listener);
+    if (list.listeners.size === 0) connectionLists.delete(sessionId);
+  };
+}
+
+function publishList(list, snapshot) {
+  list.snapshot = snapshot;
+  for (const listener of list.listeners) listener();
+}
+
+export function dismissConnectionListError(sessionId) {
+  const list = connectionLists.get(sessionId);
+  if (list?.snapshot.error) publishList(list, { ...list.snapshot, error: null });
+}
+
+/** The host computes ownership and agent selection for the requesting conversation. */
+export async function refreshConnections(api, sessionId, { poll = false } = {}) {
+  const list = connectionLists.get(sessionId);
+  if (!list || (poll && list.request)) return;
+  const request = Symbol();
+  list.request = request;
+  const current = () => connectionLists.get(sessionId) === list && list.request === request;
+  try {
+    const { connections, activeConnectionId } = await api.list(sessionId);
+    if (!current()) return;
+    publishList(list, { connections, activeConnectionId: activeConnectionId ?? null, loaded: true, error: null });
+    sshPanelUiAnnounceAgentConnections(connections, { sessionId });
+  } catch (error) {
+    if (current()) publishList(list, { ...list.snapshot, error: t(`无法刷新 SSH 连接列表：${error?.message ?? String(error)}`) });
+  } finally {
+    if (current()) list.request = null;
+  }
 }
 
 /**
@@ -135,10 +179,6 @@ export function sshPanelUiResetAgentAnnouncements(sessionId) {
   announcedAgentConnections.delete(sessionId ?? "");
 }
 
-/** Select the active connection (the tab whose terminal/files/tunnels show). */
-export function sshPanelUiSetActiveConnection(connectionId) {
-  set({ activeConnectionId: connectionId });
-}
 
 export function sshPanelUiSetProjectTarget(connectionId, path) {
   set({ projectTarget: connectionId && path ? { connectionId, path } : null });

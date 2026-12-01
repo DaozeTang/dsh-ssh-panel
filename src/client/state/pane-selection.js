@@ -37,10 +37,8 @@ export function visiblePaneConnections(connections, connectionIds) {
  */
 const NO_VIEW = Object.freeze({ connectionIds: [], activeConnectionId: null });
 
-/** viewId → { connectionIds, activeConnectionId }; survives body remounts. */
-const views = new Map();
-/** connectionId → Set<viewId> that currently show it. */
-const references = new Map();
+/** DSH session id → its Sidebar views, including panes temporarily unmounted by a split. */
+const viewsByOwner = new Map();
 const listeners = new Set();
 
 function emit() {
@@ -61,62 +59,59 @@ export function subscribePaneSessions(listener) {
  * reading it through `useSyncExternalStore` never loops) and replaced on every
  * real change.
  */
-export function viewSession(viewId) {
-  return views.get(viewId) ?? NO_VIEW;
+export function viewSession(viewId, sessionId) {
+  return viewsByOwner.get(sessionId)?.get(viewId) ?? NO_VIEW;
 }
 
-/** Views are replaced, never mutated, so a pane's snapshot identity tracks changes. */
-function setView(viewId, view) {
+function setView(viewId, view, sessionId) {
+  let views = viewsByOwner.get(sessionId);
+  if (!views) {
+    views = new Map();
+    viewsByOwner.set(sessionId, views);
+  }
   views.set(viewId, view);
   emit();
 }
 
-function addReference(viewId, connectionId) {
-  let viewIds = references.get(connectionId);
-  if (viewIds === undefined) {
-    viewIds = new Set();
-    references.set(connectionId, viewIds);
-  }
-  viewIds.add(viewId);
-}
-
-/** Returns true when this was the connection's last visible view. */
-function removeReference(viewId, connectionId) {
-  const viewIds = references.get(connectionId);
-  if (viewIds === undefined || !viewIds.delete(viewId)) return false;
-  if (viewIds.size > 0) return false;
-  references.delete(connectionId);
-  return true;
-}
-
-/** Whether any view still shows any connection. */
-export function anyViewShowsConnections() {
-  for (const view of views.values()) {
+export function anyViewShowsConnections(sessionId) {
+  for (const view of viewsByOwner.get(sessionId)?.values() ?? []) {
     if (view.connectionIds.length > 0) return true;
   }
   return false;
 }
 
 /** Show `connectionId` in this view and select it. */
-export function openInView(viewId, connectionId) {
-  const view = viewSession(viewId);
+export function openInView(viewId, connectionId, sessionId) {
+  const view = viewSession(viewId, sessionId);
   if (view.connectionIds.includes(connectionId)) {
-    if (view.activeConnectionId === connectionId) return;
-    setView(viewId, { ...view, activeConnectionId: connectionId });
+    selectInView(viewId, connectionId, sessionId);
     return;
   }
-  addReference(viewId, connectionId);
-  setView(viewId, {
-    connectionIds: [...view.connectionIds, connectionId],
-    activeConnectionId: connectionId
-  });
+  setView(viewId, { ...view, connectionIds: [...view.connectionIds, connectionId], activeConnectionId: connectionId }, sessionId);
+}
+
+/** A Sidebar remount keeps each pane’s explicit PTY choice alongside its open servers. */
+export function selectTerminalInView(viewId, connectionId, terminalId, sessionId) {
+  const view = viewSession(viewId, sessionId);
+  if (!view.connectionIds.includes(connectionId) || view.terminalIds?.get(connectionId) === terminalId) return;
+  const terminalIds = new Map(view.terminalIds);
+  terminalIds.set(connectionId, terminalId);
+  setView(viewId, { ...view, terminalIds }, sessionId);
+}
+
+function remainingView(view, connectionIds, activeConnectionId) {
+  const next = { connectionIds, activeConnectionId };
+  if (view.terminalIds) {
+    next.terminalIds = new Map([...view.terminalIds].filter(([id]) => connectionIds.includes(id)));
+  }
+  return next;
 }
 
 /** Select an already-visible connection without changing the visible set. */
-export function selectInView(viewId, connectionId) {
-  const view = viewSession(viewId);
+export function selectInView(viewId, connectionId, sessionId) {
+  const view = viewSession(viewId, sessionId);
   if (view.activeConnectionId === connectionId) return;
-  setView(viewId, { ...view, activeConnectionId: connectionId });
+  setView(viewId, { ...view, activeConnectionId: connectionId }, sessionId);
 }
 
 /**
@@ -124,34 +119,27 @@ export function selectInView(viewId, connectionId) {
  * @returns true when no view shows that connection any more, so its host
  * session can be disconnected; false while another pane still shows it.
  */
-export function closeInView(viewId, connectionId) {
-  const view = viewSession(viewId);
+export function closeInView(viewId, connectionId, sessionId) {
+  const view = viewSession(viewId, sessionId);
   const remaining = view.connectionIds.filter((id) => id !== connectionId);
   if (remaining.length === view.connectionIds.length) return false;
-  const orphaned = removeReference(viewId, connectionId);
-  setView(viewId, {
-    connectionIds: remaining,
-    activeConnectionId: view.activeConnectionId === connectionId
-      ? remaining[0] ?? null
- : view.activeConnectionId
-  });
-  return orphaned;
+  const selected = view.activeConnectionId === connectionId ? remaining[0] ?? null : view.activeConnectionId;
+  setView(viewId, remainingView(view, remaining, selected), sessionId);
+  for (const sibling of viewsByOwner.get(sessionId).values()) {
+    if (sibling.connectionIds.includes(connectionId)) return false;
+  }
+  return true;
 }
 
-/** Drop connections the host no longer reports (closed remotely or by another pane). */
-export function reconcileViews(connections) {
+/** Only an authoritative listing for this conversation may prune its panes. */
+export function reconcileViews(connections, sessionId) {
   const live = new Set(connections.map((connection) => connection.connectionId));
-  for (const [viewId, view] of [...views]) {
+  for (const [viewId, view] of viewsByOwner.get(sessionId) ?? []) {
     const remaining = view.connectionIds.filter((connectionId) => live.has(connectionId));
     const selectionGone = view.activeConnectionId !== null && !live.has(view.activeConnectionId);
     if (remaining.length === view.connectionIds.length && !selectionGone) continue;
-    for (const connectionId of view.connectionIds) {
-      if (!live.has(connectionId)) removeReference(viewId, connectionId);
-    }
-    setView(viewId, {
-      connectionIds: remaining,
-      activeConnectionId: selectionGone ? remaining[0] ?? null : view.activeConnectionId
-    });
+    const selected = selectionGone ? remaining[0] ?? null : view.activeConnectionId;
+    setView(viewId, remainingView(view, remaining, selected), sessionId);
   }
 }
 
@@ -161,11 +149,10 @@ export function reconcileViews(connections) {
  * be recognized as the last one — but never disconnect here: connection
  * lifetime is independent of the view.
  */
-export function forgetView(viewId) {
-  const view = views.get(viewId);
-  if (view === undefined) return;
-  for (const connectionId of view.connectionIds) removeReference(viewId, connectionId);
-  views.delete(viewId);
+export function forgetView(viewId, sessionId) {
+  const views = viewsByOwner.get(sessionId);
+  if (!views?.delete(viewId)) return;
+  if (views.size === 0) viewsByOwner.delete(sessionId);
   emit();
 }
 
@@ -176,17 +163,15 @@ export function forgetView(viewId) {
  * view adopt the live list; a pane opened beside a pane that already shows
  * servers deliberately starts empty.
  */
-export function adoptIntoView(viewId, connections) {
-  if (connections.length === 0 || anyViewShowsConnections()) return;
+export function adoptIntoView(viewId, connections, sessionId) {
+  if (connections.length === 0 || anyViewShowsConnections(sessionId)) return;
   const connectionIds = connections.map((connection) => connection.connectionId);
-  for (const connectionId of connectionIds) addReference(viewId, connectionId);
-  setView(viewId, { connectionIds, activeConnectionId: connectionIds[0] ?? null });
+  setView(viewId, { connectionIds, activeConnectionId: connectionIds[0] ?? null }, sessionId);
 }
 
 /** Test/plugin-teardown helper. */
 export function resetPaneSessions() {
-  views.clear();
-  references.clear();
+  viewsByOwner.clear();
   pendingOpens.length = 0;
   emit();
 }

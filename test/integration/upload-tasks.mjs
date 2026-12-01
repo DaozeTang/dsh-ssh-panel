@@ -12,10 +12,23 @@ import { sftpTransferListResultSchema, sftpTransferCancelResultSchema } from "..
 
 function fakeSftp() {
   const files = new Map([["/dest", Buffer.from("original")]]);
+  const modes = new Map([["/dest", 0o755]]);
   let fail = true;
   return {
-    files,
-    open(path, flags, cb) { if (flags === "w") files.set(path, Buffer.alloc(0)); if (!files.has(path)) return cb(new Error("missing")); cb(null, path); },
+    files, modes,
+    open(path, flags, mode, cb) {
+      if (flags === "w") {
+        if (!files.has(path)) modes.set(path, mode);
+        files.set(path, Buffer.alloc(0));
+      }
+      if (!files.has(path)) return cb(new Error("missing"));
+      cb(null, path);
+    },
+    lstat(path, cb) {
+      if (!files.has(path)) return cb(Object.assign(new Error("missing"), { code: 2 }));
+      cb(null, { mode: 0o100000 | modes.get(path) });
+    },
+    chmod(path, mode, cb) { modes.set(path, mode); cb(null); },
     write(path, buf, _off, length, pos, cb) {
       if (fail && pos === 32768) { fail = false; setTimeout(() => cb(new Error("interrupted")), 20); return; }
       const data = files.get(path);
@@ -26,7 +39,11 @@ function fakeSftp() {
     unlink(path, cb) { if (!files.has(path)) { const error = new Error("missing"); error.code = "ENOENT"; return cb(error); } files.delete(path); cb(null); },
     stat(path, cb) { const data = files.get(path); if (!data) return cb(new Error("missing")); cb(null, { size: data.length }); },
     createReadStream(path, options) { return Readable.from([options ? files.get(path).subarray(options.start, options.end + 1) : files.get(path)]); },
-    rename(from, to, cb) { files.set(to, files.get(from)); files.delete(from); cb(null); }
+    rename(from, to, cb) {
+      files.set(to, files.get(from)); files.delete(from);
+      modes.set(to, modes.get(from)); modes.delete(from);
+      cb(null);
+    }
   };
 }
 
@@ -52,10 +69,17 @@ test("failed upload preserves target and verified resume completes it", async ()
     assert.equal(sftp.files.get("/dest").toString(), "original");
     const [task] = (await service.sftpTransferList({ connectionId: "c1" })).value.transfers;
     assert.equal(task.status, "failed"); assert.ok(task.sent > 0);
+    const partial = service.transferTasks.entries.get(task.id).partial;
+    assert.equal(sftp.modes.get(partial), 0o600);
+    // A checkpoint from an older version may have been created more broadly.
+    sftp.modes.set(partial, 0o666);
+    const write = sftp.write;
+    sftp.write = (path, ...args) => { assert.equal(sftp.modes.get(path), 0o600); write(path, ...args); };
     const resumed = await service.sftpUploadLocalFile({ localPath: source, remotePath: "/dest", resumeId: task.id });
     assert.equal(resumed.ok, true, resumed.error?.message);
     assert.equal(resumed.value.resumed, true);
     assert.deepEqual(sftp.files.get("/dest"), bytes);
+    assert.equal(sftp.modes.get("/dest"), 0o755);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -120,6 +144,26 @@ test("space check and final digest reject unsafe commits", async () => {
     const corrupt = await service.sftpUploadLocalFile({ localPath: source, remotePath: "/dest" });
     assert.equal(corrupt.ok, false); assert.match(corrupt.error.message, /verification failed/);
     assert.equal(sftp.files.get("/dest").toString(), "original");
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("refused mode restoration fails before the resumable commit", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "dsh-transfer-mode-"));
+  const source = join(dir, "file");
+  const sftp = fakeSftp();
+  const service = setup(sftp);
+  try {
+    await writeFile(source, "replacement");
+    sftp.chmod = (_path, _mode, cb) => cb(new Error("chmod refused"));
+    const result = await service.sftpUploadLocalFile({ localPath: source, remotePath: "/dest" });
+    assert.equal(result.ok, false);
+    assert.equal(result.error.code, "sftp-upload-failed");
+    assert.match(result.error.message, /chmod refused/);
+    assert.equal(sftp.files.get("/dest").toString(), "original");
+    assert.equal(sftp.modes.get("/dest"), 0o755);
+    const [task] = service.transferTasks.entries.values();
+    assert.equal(task.status, "failed");
+    assert.equal(sftp.modes.get(task.partial), 0o600);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -355,6 +399,10 @@ test("a failure during the commit rename reports an unknown result, not a plain 
     assert.equal(result.ok, false);
     assert.equal(result.error.code, "sftp-upload-commit-unknown", result.error.message);
     assert.match(result.error.message, /may already have completed/);
+    const [unconfirmed] = service.transferTasks.list("c1");
+    assert.equal(unconfirmed.status, "unknown");
+    const retry = await service.sftpUploadLocalFile({ localPath: source, remotePath: "/dest", resumeId: unconfirmed.id });
+    assert.equal(retry.error.code, "sftp-upload-commit-unknown");
     assert.equal(renames, 1, "a commit failure is not retried: the rename may have landed");
     assert.equal(sftp.files.get("/dest").toString(), "original", "a refused rename leaves the target alone");
   } finally { await rm(dir, { recursive: true, force: true }); }

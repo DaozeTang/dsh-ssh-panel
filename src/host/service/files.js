@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
 import { joinRemotePath, splitRemotePath } from "../files/sftp-dir.js";
 import { scpCommand, scpDownload, scpUpload } from "../files/scp.js";
-import { saveEditorFile } from "../files/sftp-editor-save.js";
+import { readEditorFile, saveEditorFile } from "../files/sftp-editor-save.js";
 import { writeRemoteFileAtomic } from "../files/sftp-write.js";
 import { fail } from "../../rpc/envelope.js";
 import { t } from "../../i18n/core.js";
@@ -358,6 +358,21 @@ export const withFiles = (Base) => class extends Base {
     }
   }
 
+  /** The editor needs a complete snapshot for its later byte comparison. */
+  async sftpEditorRead(request) {
+    const selected = this.resolveConnection(request.connectionId);
+    if (!selected.ok) return selected;
+    const sftp = await this.requireSftp(selected.connection);
+    if (!sftp.ok) return sftp;
+    try {
+      const timeoutMs = Math.max(1, this.config?.sftpOperationTimeoutMs ?? 30000);
+      const bytes = await readEditorFile(sftp.sftp, request.path, { timeoutMs });
+      return { ok: true, value: { path: request.path, data: bytes.toString("base64"), bytes: bytes.length, truncated: false } };
+    } catch (error) {
+      return { ok: false, error: fail("editor-read-failed", error.message) };
+    }
+  }
+
   async sftpEditorSave(request) {
     const selected = this.resolveConnection(request.connectionId);
     if (!selected.ok) return selected;
@@ -370,7 +385,8 @@ export const withFiles = (Base) => class extends Base {
       const value = await saveEditorFile(sftp.sftp, request.path, expected, data, { timeoutMs });
       return { ok: true, value };
     } catch (error) {
-      return { ok: false, error: fail("editor-save-failed", error.message) };
+      const code = error.code === "editor-save-conflict" ? error.code : "editor-save-failed";
+      return { ok: false, error: fail(code, error.message) };
     }
   }
 

@@ -318,6 +318,21 @@ assert.ok(forwardCalls >= 3, `each accepted client opens its own channel (saw ${
   assert.equal(greeted.destroyed, true, "a half-negotiated client (greeting only) is closed too");
   assert.equal(closes, 1, "its close is counted exactly once");
 
+  const cancelled = fakeSocket();
+  let completeOpen;
+  let replies = 0;
+  cancelled.write = () => { replies += 1; };
+  const dispose = attachSocks5(cancelled, { forwardOut(_host, _port, callback) { completeOpen = callback; } });
+  cancelled.emit("data", Buffer.from([5, 1, 0, 5, 1, 0, 1, 127, 0, 0, 1, 0, 80, 65]));
+  dispose();
+  const late = fakeChannel();
+  let upstreamWrites = 0;
+  late.write = () => { upstreamWrites += 1; };
+  completeOpen(null, late);
+  assert.equal(late.destroyed, true, "a late channel is released when the SOCKS client has closed");
+  assert.equal(replies, 1, "the greeting is the only reply");
+  assert.equal(upstreamWrites, 0, "queued payload is discarded when the client has gone");
+
   const done = fakeSocket();
   attachSocks5(done, { forwardOut: (_host, _port, callback) => callback(null, fakeChannel()), handshakeTimeoutMs: 20 });
   done.emit("data", Buffer.from([0x05, 0x01, 0x00]));

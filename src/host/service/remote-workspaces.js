@@ -3,7 +3,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
-import { findReusableProfileConnection } from "../resources/profile-connection.js";
+import { profileRouteChanged } from "../resources/profile-connection.js";
 import { normalizeOwner, pickOwnerSession } from "../terminal/owner.js";
 import { AUTO_CONNECT_DISABLED_MESSAGE } from "../resources/agent-connect.js";
 import { RemoteWorkspacePathError, remoteWorkspacePromptText, normalizeRemoteRoot, resolveRemotePath, isRemotePathInside, workspaceRelativePart, assertNoControlCharacters, expandRemoteHome, REMOTE_WORKSPACE_OFFLINE, REMOTE_WORKSPACE_OUTSIDE } from "../resources/remote-workspace.js";
@@ -192,9 +192,8 @@ export const withRemoteWorkspaces = (Base) => class extends Base {
       connection = await this.requireRemoteWorkspaceConnection(record, sessionId);
     } else {
       const selected = this.connections.get(request.connectionId);
-      const reusable = selected === undefined ? null
- : findReusableProfileConnection([selected], record.profileId, { reuseExisting: true });
-      if (reusable === null) {
+      const reusable = selected && this.reusableProfileConnection(record.profileId, [selected]);
+      if (!reusable) {
         throw new RemoteWorkspacePathError(
           `this workspace is bound to ${record.remotePath} on another server; omit connection_id or pass a live connection to its saved SSH resource`,
           REMOTE_WORKSPACE_OFFLINE
@@ -207,6 +206,11 @@ export const withRemoteWorkspaces = (Base) => class extends Base {
       });
     }
     await this.assertRemoteWorkspaceTarget(connection, record.remotePath, resolvedPath);
+    // Canonicalizing a remote path takes network round trips. Recheck before
+    // handing the tool a target if the operator edited the route meanwhile.
+    if (!this.reusableProfileConnection(record.profileId, [connection])) {
+      throw new RemoteWorkspacePathError(profileRouteChanged().message, REMOTE_WORKSPACE_OFFLINE);
+    }
     return { connectionId: connection.id ?? connection.connectionId, path: resolvedPath, bound: true, workspaceRoot: record.remotePath };
   }
 
@@ -234,6 +238,7 @@ export const withRemoteWorkspaces = (Base) => class extends Base {
       if (!opened.ok) return rollback(opened.error);
       if (opened.value.reused !== true) openedSessionId = opened.value.sessionId;
     }
+    if (!this.reusableProfileConnection(connection.profileId, [connection])) return rollback(profileRouteChanged());
     const selected = await this.selectConnection({ connectionId, sessionId: ownerSessionId ?? undefined });
     if (!selected.ok) return rollback(selected.error);
     connection.agentRevealId = randomUUID();
@@ -254,7 +259,7 @@ export const withRemoteWorkspaces = (Base) => class extends Base {
    */
   async requireRemoteWorkspaceConnection(record, sessionId) {
     const previousActiveConnectionId = this.activeConnectionFor(sessionId);
-    const reusable = findReusableProfileConnection([...this.connections.values()], record.profileId, { reuseExisting: true });
+    const reusable = this.reusableProfileConnection(record.profileId);
     if (reusable !== null) {
       return this.revealRemoteWorkspaceConnection(reusable, { reused: true, sessionId, previousActiveConnectionId });
     }
@@ -278,7 +283,7 @@ export const withRemoteWorkspaces = (Base) => class extends Base {
       throw new RemoteWorkspacePathError("remote workspace connection disappeared while connecting", REMOTE_WORKSPACE_OFFLINE);
     }
     return this.revealRemoteWorkspaceConnection(connection, {
-      reused: knownConnectionIds.has(connection.connectionId),
+      reused: knownConnectionIds.has(connected.value.connectionId),
       sessionId,
       previousActiveConnectionId
     });
@@ -315,7 +320,6 @@ export const withRemoteWorkspaces = (Base) => class extends Base {
   async remoteWorkspaceList() {
     if (this.remoteWorkspaces === null) return { ok: false, error: fail("storage-not-ready", "remote workspace storage is not ready") };
     try {
-      const connectedProfileIds = new Set([...this.connections.values()].map((connection) => connection.profileId).filter(Boolean));
       const bindings = [];
       for (const record of this.remoteWorkspaces.list()) {
         const profile = this.requireProfileTable().get(record.profileId);
@@ -328,7 +332,7 @@ export const withRemoteWorkspaces = (Base) => class extends Base {
           port: profile?.port ?? 22,
           username: profile?.username ?? "",
           autoConnect: record.autoConnect === true,
-          connected: connectedProfileIds.has(record.profileId),
+          connected: this.reusableProfileConnection(record.profileId) !== null,
  ...(profile === undefined ? { missingResource: true } : {})
         });
       }
@@ -379,7 +383,7 @@ export const withRemoteWorkspaces = (Base) => class extends Base {
         port: profile.port,
         username: profile.username,
         autoConnect: record.autoConnect === true,
-        connected: [...this.connections.values()].some((connection) => connection.profileId === record.profileId)
+        connected: this.reusableProfileConnection(record.profileId) !== null
       } } };
     } catch (error) {
       return { ok: false, error: fail("remote-workspace-save-failed", error.message) };

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import { profileSaveRequestSchema } from "../../rpc/schemas.js";
+import { profileCredentialRefs, sharedCredentialRefs, profileJumpCredentialRefs } from "../service/models.js";
 import { knownHostKey, knownKeys } from "../ssh/hostkey.js";
 
 const uuid = z.string().uuid();
@@ -30,11 +31,6 @@ const savedSchema = z.object({
   profiles: z.array(z.object({ id: uuid, record: profileSaveRequestSchema, secrets: secretsSchema, jumps: z.array(secretsSchema).max(8) }).strict()).max(5000)
 }).strict();
 
-function refs(id, shared = false, jump) {
-  const stem = id.replaceAll("-", "").toUpperCase();
-  const prefix = `DSH_SSH_PANEL_${shared ? "SHARED_" : ""}${stem}${jump === undefined ? "" : `_JUMP_${jump}`}`;
-  return { password: `${prefix}_PASSWORD`, privateKey: `${prefix}_PRIVATE_KEY`, passphrase: `${prefix}_PASSPHRASE` };
-}
 
 async function readSecrets(credentials, names) {
   const out = {};
@@ -55,13 +51,13 @@ export async function collectResourceBackup(service) {
   const groups = [...service.requireGroupTable().entries()].map(([id, item]) => ({ id, name: item.name }));
   const credentials = [];
   for (const [id, item] of service.requireCredentialTable().entries()) {
-    credentials.push({ id, name: item.name, authKind: item.authKind, secrets: await readSecrets(service.ctx.credentials, refs(id, true)) });
+    credentials.push({ id, name: item.name, authKind: item.authKind, secrets: await readSecrets(service.ctx.credentials, sharedCredentialRefs(id)) });
   }
   const profiles = [];
   for (const [id, record] of service.requireProfileTable().entries()) {
     const jumps = [];
-    for (let index = 0; index < (record.proxyJump?.length ?? 0); index++) jumps.push(await readSecrets(service.ctx.credentials, refs(id, false, index)));
-    profiles.push({ id, record: profileSaveRequestSchema.parse(record), secrets: await readSecrets(service.ctx.credentials, refs(id)), jumps });
+    for (let index = 0; index < (record.proxyJump?.length ?? 0); index++) jumps.push(await readSecrets(service.ctx.credentials, profileJumpCredentialRefs(id, index)));
+    profiles.push({ id, record: profileSaveRequestSchema.parse(record), secrets: await readSecrets(service.ctx.credentials, profileCredentialRefs(id)), jumps });
   }
   return validateBackup(savedSchema.parse({ version: 1, knownHosts, groups, credentials, profiles }));
 }
@@ -142,7 +138,7 @@ async function equivalentJump(service, credentials, archivedCredentials, match, 
   if (Boolean(current.credentialId) !== Boolean(incoming.credentialId)) return false;
   const archived = incoming.credentialId ? archivedCredentials.find(({ id }) => id === incoming.credentialId) : null;
   if (current.credentialId && (!archived || credentials.get(current.credentialId)?.authKind !== archived.authKind)) return false;
-  const currentRefs = current.credentialId ? refs(current.credentialId, true) : refs(match.id);
+  const currentRefs = current.credentialId ? sharedCredentialRefs(current.credentialId) : profileCredentialRefs(match.id);
   const saved = await readSecrets(service.ctx.credentials, currentRefs);
   return isDeepStrictEqual(saved, archived?.secrets ?? item.secrets);
 }
@@ -216,7 +212,7 @@ export async function restoreResourceBackup(service, input, { skipDuplicates = f
     for (const item of importedCredentials) {
       const id = maps.credentials.get(item.id);
       created.push([credentials, id]); await credentials.put(id, { name: item.name, authKind: item.authKind, createdAt: now, updatedAt: now });
-      await saveSecrets(refs(id, true), item.secrets);
+      await saveSecrets(sharedCredentialRefs(id), item.secrets);
     }
     for (const item of imported) {
       const id = maps.profiles.get(item.id), record = item.record;
@@ -225,8 +221,8 @@ export async function restoreResourceBackup(service, input, { skipDuplicates = f
  : { ...hop, ...(hop.credentialId ? { credentialId: maps.credentials.get(hop.credentialId) } : {}) });
       const restored = { ...record, groupId: record.groupId ? maps.groups.get(record.groupId) : null, credentialId: record.credentialId ? maps.credentials.get(record.credentialId) : null, proxyJump, createdAt: now, updatedAt: now };
       created.push([profiles, id]); await profiles.put(id, restored);
-      await saveSecrets(refs(id), item.secrets);
-      for (let index = 0; index < item.jumps.length; index++) await saveSecrets(refs(id, false, index), item.jumps[index]);
+      await saveSecrets(profileCredentialRefs(id), item.secrets);
+      for (let index = 0; index < item.jumps.length; index++) await saveSecrets(profileJumpCredentialRefs(id, index), item.jumps[index]);
     }
     return { profiles: imported.length, groups: data.groups.length, credentials: importedCredentials.length, ...(skipDuplicates ? { skipped: skipped.size, retained } : {}) };
   } catch {

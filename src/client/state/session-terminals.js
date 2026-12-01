@@ -1,7 +1,7 @@
 /**
  * Which terminal a pane shows, from its own conversation's point of view.
  *
- * Every conversation owns its own PTY per server, so "the terminal of this
+ * Each conversation can own several PTYs per server, so "the terminal of this
  * connection" is no longer a single answer: the panel must pick ITS one and
  * must not silently display another chat's shell (that is the cross-talk this
  * change removes). Two states are deliberately kept apart, because they call
@@ -16,21 +16,12 @@
  * to `sessions[0]`, which is exactly what that host meant by "the terminal".
  */
 
-/**
- * @param {object|null|undefined} connection - connection info from `ssh-panel.list`.
- * @param {string|undefined} sessionId - the pane's DSH session id.
- * @returns {{sessionId: string|null, own: object|null, others: object[], total: number}}
- *   the terminal to render, plus what else lives on that server.
- */
+
 /**
  * Whether one terminal belongs to this conversation.
  *
- * The host resolves `mine` for the caller; comparing ownerSessionId as well
- * keeps an older host (and the offline preview) correct when the payload omits
- * the flag. This is the ONE definition: the pane resolver, the close-tab action
- * and the status tab's "terminals of this conversation" counter all use it —
- * the counter used to compare against `undefined` instead of a string, so with
- * no session id at all an anonymous terminal counted as the viewer's own.
+ * A scoped host response includes the explicit owner. A positive `mine` flag
+ * from a stale or inconsistent response can never override another owner.
  *
  * @param {object|null|undefined} terminal - one entry of connection.terminals.
  * @param {string|undefined} sessionId - the pane's DSH session id.
@@ -38,21 +29,22 @@
  */
 export function isMineTerminal(terminal, sessionId) {
   if (terminal === null || terminal === undefined) return false;
-  return terminal.mine === true
-    || (terminal.mine === undefined && typeof sessionId === "string" && terminal.ownerSessionId === sessionId);
+  if (terminal.ownerSessionId !== undefined && terminal.ownerSessionId !== (sessionId ?? null)) return false;
+  if (terminal.mine !== undefined) return terminal.mine === true;
+  return typeof sessionId === "string" && terminal.ownerSessionId === sessionId;
 }
 
-export function resolvePaneTerminal(connection, sessionId) {
-  if (connection === null || connection === undefined) return { sessionId: null, own: null, others: [], total: 0 };
-  const terminals = Array.isArray(connection.terminals) ? connection.terminals : null;
-  if (terminals === null) {
-    // Host without per-conversation terminals: one shell per connection.
-    return { sessionId: connection.sessions?.[0] ?? null, own: null, others: [], total: (connection.sessions?.length ?? 0) };
+/** Resolve only a live PTY owned by this conversation, preserving its preferred id. */
+export function resolvePaneTerminal(connection, sessionId, preferredId) {
+  if (!Array.isArray(connection?.terminals)) {
+    const sessions = connection?.sessions ?? [];
+    return { sessionId: sessions[0] ?? null, own: null, owned: [], others: [], total: sessions.length };
   }
-  const live = terminals.filter((terminal) => terminal.alive !== false);
-  const own = live.find((terminal) => isMineTerminal(terminal, sessionId)) ?? null;
+  const live = connection.terminals.filter((terminal) => terminal.alive !== false);
+  const owned = live.filter((terminal) => isMineTerminal(terminal, sessionId));
+  const own = owned.find((terminal) => terminal.sessionId === preferredId) ?? owned[0] ?? null;
   const others = live.filter((terminal) => !isMineTerminal(terminal, sessionId));
-  return { sessionId: own === null ? null : own.sessionId, own, others, total: live.length };
+  return { sessionId: own?.sessionId ?? null, own, owned, others, total: live.length };
 }
 
 /**
@@ -65,23 +57,4 @@ export function resolvePaneTerminal(connection, sessionId) {
  */
 export function hasOwnTerminal(connection, sessionId) {
   return resolvePaneTerminal(connection, sessionId).sessionId !== null;
-}
-
-/**
- * What closing one pane's server tab must do on the host.
- *
- * Closing a tab used to mean "disconnect", which was safe while a connection
- * belonged to one conversation. With per-conversation terminals two chats can
- * share one transport, and disconnecting would kill the other chat's shell —
- * closing your tab must end YOUR terminal and nothing else. The transport is
- * disconnected only when no conversation has a terminal left on it.
- *
- * @param {object|null|undefined} connection - connection info from `ssh-panel.list`.
- * @param {string|undefined} sessionId - the pane's DSH session id.
- * @returns {"disconnect"|"close-terminal"|"none"} the host action to take.
- */
-export function closeTabAction(connection, sessionId) {
-  const view = resolvePaneTerminal(connection, sessionId);
-  if (view.others.length > 0) return view.sessionId === null ? "none" : "close-terminal";
-  return "disconnect";
 }

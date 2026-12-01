@@ -1,6 +1,6 @@
 {
   "name": "dsh-ssh-panel",
-  "version": "0.8.0",
+  "version": "1.0.0",
   "description": "SSH panel for DeepSeek Harness: a right-sidebar terminal shared with the agent, SFTP files, port forwarding, host status and session logs.",
   "icon": "./icon.svg",
   "license": "MIT",
@@ -76,7 +76,8 @@
   },
   "peerDependenciesMeta": {},
   "dependencies": {
-    "ssh2": "^1.16.0"
+    "ssh2": "^1.16.0",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.0.2",

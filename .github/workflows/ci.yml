@@ -28,3 +28,7 @@ jobs:
       - run: npm run i18n:extract
       - run: npm run build
       - run: npm test
+      - name: Exercise built host with the loopback SSH server
+        run: DSH_TEST_BUILT_HOST=1 node --test test/host/files/local-sshd-sftp.mjs test/integration/local-sshd-monitor.mjs
+      - name: Verify release ZIP and npm tarball contents
+        run: node test/meta/release-packaging.mjs --archives

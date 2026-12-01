@@ -25,12 +25,10 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../../");
 const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 
 // ── dependency placement ───────────────────────────────────────────────────
-// Only modules the host keeps external (resolving from the profile's
-// node_modules at runtime) may be runtime dependencies; everything else is
-// bundled into lib/ or used at build time only, so shipping it as a runtime
-// dependency would land it in the Desktop install closure twice.
-assert.deepEqual(Object.keys(manifest.dependencies ?? {}).sort(), ["ssh2"],
-  "runtime dependencies stay limited to modules resolved from the profile at runtime");
+// The host loads ssh2 externally. The standalone legacy migration CLI loads
+// yaml directly from the installed package's dependencies.
+assert.deepEqual(Object.keys(manifest.dependencies ?? {}).sort(), ["ssh2", "yaml"],
+  "runtime dependencies are needed by the external SSH client and the standalone migration CLI");
 assert.ok(manifest.devDependencies?.zod, "the validator is bundled into lib/, so it is build-time only");
 assert.equal(manifest.dependencies?.["@xterm/addon-search"], undefined,
   "the bundled xterm addon must not enter the Desktop runtime closure");

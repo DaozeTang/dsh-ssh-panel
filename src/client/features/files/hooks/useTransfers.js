@@ -75,6 +75,7 @@ export function useTransfers({ api, connectionId, active, cwd, cwdRef, load, con
     const task = addTask({ name: files.length === 1 ? files[0].name : t(`${files.length} 个文件`), kind: "upload", status: "running", sent: 0, total, cancellable: true });
     attachFileController(connectionId, task, controller);
     let completedBytes = 0;
+    let completedFiles = 0;
     let skipped = 0;
     let changed = false;
     let batchChoice;
@@ -111,6 +112,7 @@ export function useTransfers({ api, connectionId, active, cwd, cwdRef, load, con
     };
     try {
       for (const [index, file] of files.entries()) {
+        signal.throwIfAborted();
         const parts = (file.webkitRelativePath || file.name).split("/");
         if (parts.some((part) => !part || part === "." || part === ".." || /[\\\x00]/.test(part))) {
           throw new Error(t("上传文件路径无效"));
@@ -162,6 +164,7 @@ export function useTransfers({ api, connectionId, active, cwd, cwdRef, load, con
           }
           items.set(name, { isDirectory: false });
           changed = true;
+          completedFiles++;
           completedBytes += file.size;
           updateTask(task, { sent: completedBytes, writing: false });
           break;
@@ -169,9 +172,13 @@ export function useTransfers({ api, connectionId, active, cwd, cwdRef, load, con
       }
       updateTask(task, { status: "done", cancellable: false });
     } catch (err) {
-      const cancelled = signal.aborted;
-      updateTask(task, { status: cancelled ? "cancelled" : "failed", error: cancelled ? null : (err?.message ?? String(err)), cancellable: false });
-      if (!cancelled && connectionRef.current === connectionId) setError(t(`上传失败：${err?.message ?? String(err)}`));
+      const cancelled = err?.code === "upload-cancelled" || (signal.aborted && err === signal.reason);
+      const unknown = err?.code === "upload-outcome-unknown";
+      const error = unknown ? t("远端未确认是否已替换文件，请刷新目录并核对目标后再重试。") : (err?.message ?? String(err));
+      const status = unknown ? "unknown" : cancelled ? "cancelled" : "failed";
+      updateTask(task, { status, completedFiles, error: cancelled ? null : error, cancellable: false });
+      if (unknown) changed = true;
+      if (!cancelled && connectionRef.current === connectionId) setError(unknown ? error : t(`上传失败：${err?.message ?? String(err)}`));
     } finally {
       releaseFileController(connectionId, task);
       endFileUpload(connectionId, controller);

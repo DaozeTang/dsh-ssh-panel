@@ -308,13 +308,17 @@ function fakeConnection(overrides = {}) {
 // ── 9. snippets address the PTY, not the conversation ────────────────────
 {
   const connection = {
-    sessions: ["pty-9"],
-    terminals: [{ sessionId: "pty-9", ownerSessionId: "conv-1", alive: true, mine: true }]
+    terminals: [
+      { sessionId: "pty-9", ownerSessionId: "conv-1", alive: true, mine: true },
+      { sessionId: "pty-10", ownerSessionId: "conv-1", alive: true, mine: true }
+    ]
   };
-  assert.equal(resolvePaneTerminal(connection, "conv-1").sessionId, "pty-9", "the conversation id is translated to its PTY");
+  assert.equal(resolvePaneTerminal(connection, "conv-1").sessionId, "pty-9");
+  assert.equal(resolvePaneTerminal(connection, "conv-1", "pty-10").sessionId, "pty-10", "choosing the second PTY must redirect the snippet");
+  const panel = readFileSync(new URL("../../../src/client/shell/SshPanel.jsx", import.meta.url), "utf8");
   const source = readFileSync(new URL("../../../src/client/features/snippets/snippets-view.jsx", import.meta.url), "utf8");
-  assert.match(source, /resolvePaneTerminal\(active, sessionId\)/, "the snippet palette resolves the PTY id");
-  assert.doesNotMatch(source, /sessionId \?\? active\?\.sessions/, "the conversation id is never used as a PTY id");
+  assert.ok(panel.includes("targetSessionId={activeTerminal.sessionId}"), "the workbench passes the selected PTY to the snippet palette");
+  assert.ok(source.includes("api.write(targetSessionId, command)"), "the snippet writes to the selected PTY");
 
   const terminalView = readFileSync(new URL("../../../src/client/features/terminal/xterm-view.jsx", import.meta.url), "utf8");
   assert.match(terminalView, /api\.read\(sessionId, 300, entry\.offset \?\? 0\)/, "the poll fallback always sends a cursor");

@@ -7,6 +7,7 @@
 import * as React from "react";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../ui/kit.jsx";
 import { t } from "../../../i18n/core.js";
+import { MAX_EDITABLE_BYTES } from "../../../shared/editor-limit.js";
 
 export function FileRowMenu({
   target, anchorRef, busy, onCd, onEnterDirectory, onDownload, onCopyPath, openEditor, onRename, onDelete, onClose
@@ -32,8 +33,8 @@ export function FileRowMenu({
         </MenuItem>
       )}
       {!entry.isDirectory && (
-        <MenuItem icon="edit-outline" disabled={busy} onSelect={() => { onClose(); void openEditor(entry); }}>
-          {t("在文本编辑器中打开（上限 10 MB）")}
+        <MenuItem icon="edit-outline" disabled={busy} onSelect={() => { onClose(); void openEditor(target); }}>
+          {t(`在文本编辑器中打开（上限 ${MAX_EDITABLE_BYTES / 1024 / 1024} MiB）`)}
         </MenuItem>
       )}
       <MenuItem icon="copy-outline" disabled={path === null || path === undefined} onSelect={() => { onClose(); void onCopyPath(path); }}>

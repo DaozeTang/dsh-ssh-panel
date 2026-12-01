@@ -97,6 +97,8 @@ const SESSION_LOGS = [
 let statsCalls = 0;
 
 export function createMockApi(options = {}) {
+  const sampleFile = new TextEncoder().encode("server {\n  listen 443 ssl;\n}\n");
+  const readSampleFile = async (_connectionId, path) => ({ path, data: sampleFile, bytes: sampleFile.length, truncated: false });
   const handlers = {
     list: async () => ({ connections: CONNECTIONS, activeConnectionId: "c1" }),
     agentSettingsGet: async () => ({
@@ -122,6 +124,7 @@ export function createMockApi(options = {}) {
     write: async () => ({}),
     resize: async () => ({}),
     selectConnection: async () => ({ activeConnectionId: "c1" }),
+    closeOwnerTab: async () => ({ closed: 1, disconnected: true }),
     disconnect: async () => ({ disconnected: 1 }),
     streamTerminal: async function* (_sessionId, _signal, _offset = 0) {
       // The banner ends with a newline; the prompt is appended once here so the
@@ -144,11 +147,9 @@ export function createMockApi(options = {}) {
     read: async (_sessionId, _ms, offset = 0) => streamOnce(TERMINAL_BANNER.join("\r\n") + "root@prod-web-01:~# ", offset),
 
     sftpList: async (connectionId, path) => ({ path: path ?? "/var", entries: FILES }),
-    sftpStat: async (connectionId, path) => ({ path, isDirectory: false, size: 2118, mtime: nowMs, mode: 0o100644 }),
-    sftpReadFile: async () => {
-      const text = "server {\n  listen 443 ssl;\n}\n";
-      return { data: new TextEncoder().encode(text), bytes: text.length, truncated: false };
-    },
+    sftpStat: async (connectionId, path) => ({ path, isDirectory: false, size: sampleFile.length, mtime: nowMs, mode: 0o100644 }),
+    sftpReadFile: readSampleFile,
+    sftpEditorRead: readSampleFile,
     sftpEditorSave: async (connectionId, path) => ({
       path,
       bytes: 0
