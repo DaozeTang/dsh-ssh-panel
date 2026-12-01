@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import SshPanelService from "../../src/index.js";
+import { SshPanelApi } from "../../src/client/core/api.js";
 import { DESCRIPTORS } from "../../src/rpc/descriptors.js";
 import { TYPERT } from "../../src/rpc/typert.js";
 import { MEMBERS } from "../../src/rpc/typert.generated.js";
@@ -156,6 +157,25 @@ for (const match of facade.matchAll(/this\.call\("([A-Za-z0-9_]+)",\s*\{([^}]*)\
 for (const descriptor of DESCRIPTORS) {
   if (descriptor.method === "terminalStream") continue; // driven by the stream routes, not api.js
   assert.ok(facadeMethods.has(descriptor.method), `descriptor ${descriptor.method} has no client facade method`);
+}
+
+// The file pane relies on the entry type surviving the strict wire codec.
+{
+  const deletion = descriptorByMethod.get("sftpDelete");
+  const request = deletion.parameters[0].codec.create();
+  const received = [];
+  const api = new SshPanelApi(() => ({
+    sftpDelete(args) {
+      received.push(request.parse(args));
+      return { ok: true, value: { ok: true, value: { path: args.path, isDirectory: false } } };
+    }
+  }));
+  const target = { connectionId: "c1", path: "/tmp/one" };
+  await api.sftpDelete(target.connectionId, target.path);
+  await api.sftpDelete(target.connectionId, target.path, "file");
+  await api.sftpDelete(target.connectionId, target.path, "symlink");
+  assert.deepEqual(received, [target, { ...target, entryKind: "file" }, { ...target, entryKind: "symlink" }]);
+  assert.equal(request.safeParse({ ...target, entryKind: "directory" }).success, false);
 }
 
 // ── the two fields that had drifted keep working end to end ────────────────

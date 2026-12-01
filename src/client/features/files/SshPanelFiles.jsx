@@ -45,7 +45,8 @@ import { installSurfaceStyles } from "../../ui/styles.js";
 import { t } from "../../../i18n/core.js";
 import CSS from "./files.css";
 
-const { useEffect, useRef, useState } = React;
+const { useEffect, useLayoutEffect, useRef, useState } = React;
+const UNLINK_KINDS = { 0o100000: "file", 0o120000: "symlink" };
 
 installSurfaceStyles("files", CSS);
 
@@ -75,6 +76,14 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
   const [renameTo, setRenameTo] = useState("");
   const [rowMenu, setRowMenu] = useState(null);
   const rowMenuAnchor = useRef(null);
+  // The confirmation host outlives this pane. Invalidate its target on every
+  // connection change and on unmount, even if the same connection is reopened.
+  const menuLifetime = useRef(null);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    menuLifetime.current = controller.signal;
+    return () => controller.abort();
+  }, [connectionId]);
   const [moreOpen, setMoreOpen] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef(null);
@@ -132,24 +141,26 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
     }
   };
 
-  const doDelete = async (entry) => {
+  const doDelete = async ({ connectionId, path, entryKind, signal }) => {
+    if (signal.aborted) return;
     const confirmed = await confirmAction({
-      message: t(`确定删除远程路径 ${joinPath(cwd, entry.name)} ？此操作不可恢复。`),
+      message: t(`确定删除远程路径 ${path} ？此操作不可恢复。`),
       confirmLabel: t("删除"),
-      danger: true
+      danger: true,
+      signal
     });
-    if (!confirmed) return;
+    if (!confirmed || signal.aborted) return;
     setBusy(true);
     setError(null);
     try {
-      await api.sftpDelete(connectionId, joinPath(cwd, entry.name));
-      setSelected(null);
-      load(cwdRef.current);
+      await api.sftpDelete(connectionId, path, entryKind);
     } catch (err) {
+      if (signal.aborted) return;
       setError(err?.message ?? String(err));
-    } finally {
       setBusy(false);
+      return;
     }
+    if (!signal.aborted) void load(cwdRef.current);
   };
 
   const doRename = async () => {
@@ -214,10 +225,15 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
   const openRowMenu = (event, entry) => {
     rowMenuAnchor.current = event.currentTarget;
     setSelected(entry);
-    // The path is fixed when the menu opens: a listing refresh underneath an
-    // open menu (a transfer finishing) would otherwise change what the copy
-    // action means, and the operator would get a path this row never showed.
-    setRowMenu({ entry, path: joinPath(cwd, entry.name) });
+    // Capture the listing metadata before the menu or confirmation can outlive
+    // this directory. A link to a directory has isDirectory=true for navigation.
+    setRowMenu({
+      entry,
+      connectionId,
+      path: joinPath(cwd, entry.name),
+      entryKind: UNLINK_KINDS[entry.mode & 0o170000],
+      signal: menuLifetime.current
+    });
   };
   const copyPath = async (path) => {
     if (await copy(path, t(`已复制：${path}`))) return;
@@ -350,10 +366,8 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
       </div>
 
       <FileRowMenu
-        entry={rowMenu?.entry ?? null}
-        path={rowMenu?.path ?? null}
+        target={rowMenu?.connectionId === connectionId ? rowMenu : null}
         anchorRef={rowMenuAnchor}
-        cwd={cwd}
         busy={busy}
         onCd={onCd}
         onEnterDirectory={openEntry}

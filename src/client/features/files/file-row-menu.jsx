@@ -6,18 +6,18 @@
  */
 import * as React from "react";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../ui/kit.jsx";
-import { joinPath } from "./path-utils.js";
 import { t } from "../../../i18n/core.js";
 
 export function FileRowMenu({
-  entry, path, anchorRef, cwd, busy, onCd, onEnterDirectory, onDownload, onCopyPath, openEditor, onRename, onDelete, onClose
+  target, anchorRef, busy, onCd, onEnterDirectory, onDownload, onCopyPath, openEditor, onRename, onDelete, onClose
 }) {
-  if (entry === null) return null;
+  if (!target || target.signal.aborted) return null;
+  const { entry, path } = target;
   return (
     <Menu open anchorRef={anchorRef} onClose={onClose} align="end">
       <MenuLabel><span className="sp-files__menuname">{entry.name}</span></MenuLabel>
       {entry.isDirectory && onCd !== undefined && (
-        <MenuItem icon="terminal" disabled={busy} onSelect={() => { onClose(); onCd(joinPath(cwd, entry.name)); }}>
+        <MenuItem icon="terminal" disabled={busy} onSelect={() => { onClose(); onCd(path); }}>
           {t("在右侧终端 cd 到此目录")}
         </MenuItem>
       )}
@@ -43,7 +43,7 @@ export function FileRowMenu({
       <MenuItem icon="list-pen-outline" onSelect={() => { onClose(); onRename(entry); }}>
         {t("改名")}
       </MenuItem>
-      <MenuItem icon="trash-outline" danger disabled={busy} onSelect={() => { onClose(); void onDelete(entry); }}>
+      <MenuItem icon="trash-outline" danger disabled={busy} onSelect={() => { onClose(); void onDelete(target); }}>
         {t("删除")}
       </MenuItem>
     </Menu>

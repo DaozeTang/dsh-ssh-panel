@@ -8,6 +8,7 @@ import { scpCommand, scpDownload, scpUpload } from "../files/scp.js";
 import { saveEditorFile } from "../files/sftp-editor-save.js";
 import { writeRemoteFileAtomic } from "../files/sftp-write.js";
 import { fail } from "../../rpc/envelope.js";
+import { t } from "../../i18n/core.js";
 import { MAX_FILE_READ_BYTES, MAX_COMMAND_OUTPUT_BYTES } from "./constants.js";
 import { decodeBase64Bytes, tailCapped } from "./text.js";
 
@@ -23,6 +24,25 @@ function closeScpChannel(stream) {
     if (typeof stream.end === "function") stream.end();
     else if (typeof stream.close === "function") stream.close();
   } catch {}
+}
+
+/** Keep the remote status and distinguish a refused mutation from a missing reply. */
+function deleteError(path, operation, error) {
+  const status = Number.isInteger(error.code) ? error.code : undefined;
+  const label = status === undefined ? operation : `${operation}, SFTP ${status}`;
+  let summary;
+  if (operation === "LSTAT") {
+    summary = t("读取文件属性失败，尚未发送删除请求");
+  } else if (status === undefined || status === 6 || status === 7) {
+    // ssh2 returns a plain Error if the channel closes with requests in flight.
+    // SFTP 6 and 7 mean no connection and connection lost, respectively.
+    summary = t("无法确认删除结果，请先刷新目录再重试");
+  } else {
+    summary = operation === "RMDIR" ? t("删除目录失败") : t("删除文件或符号链接失败");
+  }
+  const permissionHint = status === 3 && operation !== "LSTAT"
+    ? ` ${t("请检查父目录的写入、执行权限及 ACL。")}` : "";
+  return fail("sftp-delete-failed", `${summary} [${label}] ${path}: ${error.message}${permissionHint}`);
 }
 
 export const withFiles = (Base) => class extends Base {
@@ -445,28 +465,21 @@ export const withFiles = (Base) => class extends Base {
     if (!selected.ok) return selected;
     const sftp = await this.requireSftp(selected.connection);
     if (!sftp.ok) return sftp;
+    let operation = "LSTAT";
     try {
-      // lstat, not stat: the entry's OWN type decides how it is removed, and
-      // stat reports the link target's. Deleting a symlink to a directory
-      // therefore sent rmdir for a link (ENOTDIR), and a BROKEN symlink could
-      // not be deleted at all because stat failed with ENOENT on a path lstat
-      // answers for. A symlink is an ordinary non-directory entry here.
-      const isDir = await this.sftpDeadline(new Promise((resolve, reject) => {
-        sftp.sftp.lstat(request.path, (error, attrs) => {
-          if (error) reject(error);
-          else resolve((attrs.mode & 0o170000) === 0o040000);
-        });
-      }));
-      await this.sftpDeadline(new Promise((resolve, reject) => {
-        const fn = isDir ? sftp.sftp.rmdir : sftp.sftp.unlink;
-        fn.call(sftp.sftp, request.path, (error) => {
-          if (error) reject(error);
-          else resolve();
-        });
-      }));
-      return { ok: true, value: { path: request.path, isDirectory: isDir } };
+      let isDirectory = false;
+      if (request.entryKind !== "file" && request.entryKind !== "symlink") {
+        // Older clients and listings without a known leaf type need the entry’s
+        // own mode. Following links here could select rmdir for a directory link.
+        const attrs = await this.sftpDeadline(this.sftpCall(sftp, (cb) => sftp.sftp.lstat(request.path, cb)));
+        isDirectory = (attrs.mode & 0o170000) === 0o040000;
+      }
+      operation = isDirectory ? "RMDIR" : "REMOVE";
+      const method = isDirectory ? "rmdir" : "unlink";
+      await this.sftpDeadline(this.sftpCall(sftp, (cb) => sftp.sftp[method](request.path, cb)));
+      return { ok: true, value: { path: request.path, isDirectory } };
     } catch (error) {
-      return { ok: false, error: fail("sftp-delete-failed", `${request.path}: ${error.message}`) };
+      return { ok: false, error: deleteError(request.path, operation, error) };
     }
   }
 

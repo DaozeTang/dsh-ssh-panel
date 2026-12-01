@@ -135,11 +135,24 @@ function notifyConfirm() {
   for (const listener of confirmListeners) listener();
 }
 
-export function confirmAction({ title, message, confirmLabel, cancelLabel, danger = false } = {}) {
+export function confirmAction({ title, message, confirmLabel, cancelLabel, danger = false, signal } = {}) {
+  if (signal?.aborted) return Promise.resolve(false);
   return new Promise((resolve) => {
     // A second request supersedes the first instead of stacking dialogs.
-    pendingConfirm?.resolve(false);
-    pendingConfirm = { title, message, confirmLabel, cancelLabel, danger, resolve };
+    pendingConfirm?.settle(false);
+    const abort = () => request.settle(false);
+    const request = {
+      title, message, confirmLabel, cancelLabel, danger,
+      settle(value) {
+        if (pendingConfirm !== request) return;
+        pendingConfirm = null;
+        signal?.removeEventListener("abort", abort);
+        resolve(value);
+        notifyConfirm();
+      }
+    };
+    pendingConfirm = request;
+    signal?.addEventListener("abort", abort);
     notifyConfirm();
   });
 }
@@ -170,12 +183,7 @@ export function ConfirmHost() {
     };
   }, []);
   if (!owner || state === null) return null;
-  const settle = (value) => {
-    const current = pendingConfirm;
-    pendingConfirm = null;
-    notifyConfirm();
-    current?.resolve(value);
-  };
+  const { settle } = state;
   return (
     <Dialog
       open

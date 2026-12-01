@@ -7,7 +7,10 @@
  * this spec keeps a stray native call (or a dropped host mount) from shipping.
  */
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import { readFile, readdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 
 const root = new URL("../../../src/client/", import.meta.url);
 const read = (path) => readFile(new URL(path, root), "utf8");
@@ -48,4 +51,26 @@ for (const file of [
   assert.ok(text.includes("confirmAction"), `${file} routes its decisions through confirmAction`);
 }
 
-console.log("confirmations: themed dialog only, hosted by workbench and settings");
+// A request can outlive the pane that asked for it. Signals from older or
+// already-cancelled requests must leave the active confirmation alone.
+const { outputFiles } = await build({
+  entryPoints: [fileURLToPath(new URL("ui/kit/overlays.jsx", root))],
+  format: "esm", bundle: true, write: false,
+  define: { "process.env.NODE_ENV": '"production"' }
+});
+const { confirmAction } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString("base64")}`);
+const first = new AbortController();
+const second = new AbortController();
+const firstResult = confirmAction({ message: "first", signal: first.signal });
+assert.equal(getEventListeners(first.signal, "abort").length, 1);
+const secondResult = confirmAction({ message: "second", signal: second.signal });
+assert.equal(await firstResult, false, "the second request supersedes the first");
+assert.equal(getEventListeners(first.signal, "abort").length, 0);
+first.abort();
+assert.equal(await confirmAction({ signal: first.signal }), false, "already cancelled");
+assert.equal(getEventListeners(second.signal, "abort").length, 1, "the second request is still active");
+second.abort();
+assert.equal(await secondResult, false);
+assert.equal(getEventListeners(second.signal, "abort").length, 0);
+
+console.log("confirmations: themed dialog, host mounts and request cancellation");

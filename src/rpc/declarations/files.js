@@ -22,7 +22,7 @@ export const FILES_TYPES = [
   { name: "ScpWriteResult", declaration: "export type ScpWriteResult = SshResult<{ path: string; bytes: number }>;" },
   { name: "SftpMkdirRequest", declaration: "export interface SftpMkdirRequest { readonly connectionId?: string; readonly path: string; }" },
   { name: "SftpMkdirResult", declaration: "export type SftpMkdirResult = SshResult<{ path: string }>;" },
-  { name: "SftpDeleteRequest", declaration: "export interface SftpDeleteRequest { readonly connectionId?: string; readonly path: string; }" },
+  { name: "SftpDeleteRequest", declaration: "export interface SftpDeleteRequest { readonly connectionId?: string; readonly path: string; readonly entryKind?: 'file' | 'symlink'; }" },
   { name: "SftpDeleteResult", declaration: "export type SftpDeleteResult = SshResult<{ path: string; isDirectory: boolean }>;" },
   { name: "SftpTransferListRequest", declaration: "export interface SftpTransferListRequest { readonly connectionId: string; }" },
   { name: "SftpTransferListResult", declaration: "export type SftpTransferListResult = SshResult<{ transfers: Array<{ id: string; connectionId: string; source: string; target: string; status: 'running' | 'done' | 'failed' | 'cancelled'; total: number; sent: number; error: string }> }>;" },

@@ -119,6 +119,67 @@ function makeService(tree) {
   assert.equal(missing.error.code, "sftp-delete-failed");
 }
 
+// Listed files and links can be removed even from a server that rejects LSTAT.
+{
+  const tree = {
+    "/a file.txt": { mode: FILE_MODE },
+    "/link": { mode: SYMLINK_MODE, statMode: DIR_MODE },
+    "/dangling": { mode: SYMLINK_MODE },
+    "/target": { mode: DIR_MODE }
+  };
+  const service = makeService(tree);
+  const sftp = service.connections.get("c1").sftp;
+  const failure = Object.assign(new Error("Failure"), { code: 4 });
+  let lstatCalls = 0;
+  sftp.lstat = (path, cb) => { lstatCalls++; cb(failure); };
+  sftp.rmdir = () => assert.fail("deleting a listed file or link must never remove a directory");
+  for (const [path, entryKind] of [["/a file.txt", "file"], ["/link", "symlink"], ["/dangling", "symlink"]]) {
+    assert.deepEqual(await service.sftpDelete({ path, entryKind }), { ok: true, value: { path, isDirectory: false } });
+    assert.equal(tree[path], undefined);
+  }
+  assert.equal(lstatCalls, 0);
+  assert.ok(tree["/target"]);
+  const legacy = await service.sftpDelete({ path: "/target" });
+  assert.equal(legacy.error.code, "sftp-delete-failed");
+  assert.equal(legacy.error.message, "读取文件属性失败，尚未发送删除请求 [LSTAT, SFTP 4] /target: Failure");
+  assert.ok(tree["/target"]);
+}
+
+// A stale file hint can meet a directory. Retrying REMOVE as RMDIR would
+// delete a replacement the operator never confirmed. Keep the raw SFTP status.
+{
+  const service = makeService({ "/changed": { mode: DIR_MODE } });
+  const sftp = service.connections.get("c1").sftp;
+  const failure = Object.assign(new Error("Failure"), { code: 4 });
+  let unlinkCalls = 0;
+  sftp.unlink = (path, cb) => { unlinkCalls++; cb(failure); };
+  sftp.rmdir = () => assert.fail("must not retry REMOVE as RMDIR");
+  const refused = await service.sftpDelete({ path: "/changed", entryKind: "file" });
+  assert.equal(refused.error.code, "sftp-delete-failed");
+  assert.equal(refused.error.message, "删除文件或符号链接失败 [REMOVE, SFTP 4] /changed: Failure");
+  assert.equal(unlinkCalls, 1);
+
+  sftp.rmdir = (path, cb) => cb(Object.assign(new Error("Permission denied"), { code: 3 }));
+  const directory = await service.sftpDelete({ path: "/changed" });
+  assert.match(directory.error.message, /删除目录失败.*RMDIR, SFTP 3.*Permission denied.*ACL/u);
+}
+
+// An unanswered mutation may already have completed remotely.
+{
+  const service = makeService({});
+  service.config.sftpOperationTimeoutMs = 15;
+  const sftp = service.connections.get("c1").sftp;
+  for (const error of [new Error("No response from server"), Object.assign(new Error("Connection lost"), { code: 7 })]) {
+    sftp.unlink = (path, cb) => cb(error);
+    const lost = await service.sftpDelete({ path: "/file", entryKind: "file" });
+    assert.match(lost.error.message, /无法确认删除结果.*刷新目录.*REMOVE/u);
+    assert.ok(lost.error.message.includes(error.message));
+  }
+  sftp.unlink = () => {};
+  const timedOut = await service.sftpDelete({ path: "/file", entryKind: "file" });
+  assert.match(timedOut.error.message, /无法确认删除结果.*刷新目录.*REMOVE.*timed out/u);
+}
+
 // ── sftpRename ──
 {
   const tree = { "/tmp/old": { mode: FILE_MODE, size: 3 } };

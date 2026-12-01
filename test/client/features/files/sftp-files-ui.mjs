@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdtempSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join, posix } from "node:path";
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { JSDOM } from "jsdom";
 import React, { act } from "react";
@@ -179,8 +180,17 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
   let root;
   try {
     const bundle = join(temp, "files.cjs");
-    await build({ entryPoints: ["src/client/features/files/SshPanelFiles.jsx"], outfile: bundle, bundle: true, platform: "node", format: "cjs", external: ["react"], logLevel: "silent" });
-    const { SshPanelFiles } = createRequire(import.meta.url)(bundle);
+    await build({
+      stdin: {
+        contents: [
+          'export { SshPanelFiles } from "../../../../src/client/features/files/SshPanelFiles.jsx";',
+          'export { ConfirmHost } from "../../../../src/client/ui/kit.jsx";'
+        ].join("\n"),
+        resolveDir: dirname(fileURLToPath(import.meta.url))
+      },
+      outfile: bundle, bundle: true, platform: "node", format: "cjs", external: ["react"], logLevel: "silent"
+    });
+    const { SshPanelFiles, ConfirmHost } = createRequire(import.meta.url)(bundle);
     const { createRoot } = await import("react-dom/client");
     const uploaded = [];
     const existingNames = ["a.txt", "b.txt", "existing-only.txt"];
@@ -244,6 +254,99 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
     await act(async () => moreButton("a.txt").click());
     await act(async () => menuItem("复制完整路径").click());
     assert.match(document.querySelector(".sp-error").textContent, /无法复制到剪贴板，请手动复制：\/docs\/a\.txt/);
+
+    // Exercise the same persistent confirmation host and keyed file pane used in the workbench.
+    const deletions = [];
+    const listings = [];
+    const folder = { name: "docs", mode: 0o040755, isDirectory: true };
+    const link = { name: "shortcut", mode: 0o120777, isDirectory: true };
+    const file = { name: "a.txt", mode: 0o100644, isDirectory: false };
+    const objects = new Map([["/docs/a.txt", file], ["/docs", folder], ["/a.txt", file], ["/shortcut", link]]);
+    let beforeList, beforeDelete;
+    const deleteApi = {
+      async sftpList(id, path) {
+        listings.push([id, path]);
+        await beforeList;
+        const entries = [...objects].filter(([key]) => posix.dirname(key) === path);
+        return { path, entries: entries.map(([, entry]) => entry) };
+      },
+      async sftpDelete(id, path, kind) {
+        deletions.push([id, path, kind]);
+        await beforeDelete;
+        objects.delete(path);
+      }
+    };
+    const renderServer = (connectionId, key = connectionId) => act(async () => root.render(React.createElement(
+      React.Fragment, null,
+      React.createElement(SshPanelFiles, { key, connectionId, api: deleteApi, initialPath: "/docs" }),
+      React.createElement(ConfirmHost)
+    )));
+    const requestDelete = async (name) => {
+      await act(async () => moreButton(name).click());
+      await act(async () => menuItem("删除").click());
+    };
+    const answer = (label) => act(async () => [...document.querySelectorAll('[role="dialog"] button')]
+      .find((button) => button.textContent === label).click());
+    await renderServer("one");
+    await requestDelete("a.txt");
+    assert.ok(document.querySelector('[role="dialog"]').textContent.includes("/docs/a.txt"));
+    await answer("取消");
+    assert.deepEqual(deletions, []);
+
+    // Commit a navigation while the old row menu is open. Both directories have a.txt.
+    await act(async () => moreButton("a.txt").click());
+    await act(async () => document.querySelector(".sp-crumb").click());
+    await act(async () => menuItem("删除").click());
+    assert.ok(document.querySelector('[role="dialog"]').textContent.includes("/docs/a.txt"));
+    let finishRefresh;
+    beforeList = new Promise((resolve) => { finishRefresh = resolve; });
+    await answer("删除");
+    assert.deepEqual(deletions, [["one", "/docs/a.txt", "file"]]);
+    assert.deepEqual(listings.at(-1), ["one", "/"], "refresh the directory now on screen");
+    assert.equal(document.querySelector('[aria-label="刷新"]').disabled, true, "the refresh still owns busy");
+    await act(async () => finishRefresh());
+    assert.equal(document.querySelector('[aria-label="刷新"]').disabled, false);
+    assert.ok(moreButton("a.txt"), "the same-named file in the new directory survives");
+
+    await requestDelete("shortcut");
+    await answer("删除");
+    assert.deepEqual(deletions.at(-1), ["one", "/shortcut", "symlink"]);
+    assert.equal(moreButton("shortcut"), undefined, "a deleted symlink disappears after refresh");
+    await requestDelete("docs");
+    await answer("删除");
+    assert.deepEqual(deletions.at(-1), ["one", "/docs", undefined], "directories use host type detection");
+
+    // The host persists when its source pane disappears, including when the same server reopens.
+    await requestDelete("a.txt");
+    await renderServer("two");
+    assert.equal(document.querySelector('[role="dialog"]'), null, "switching servers dismisses the old confirmation");
+    await renderServer("one");
+    assert.equal(deletions.length, 3);
+
+    // Also protect a pane reused under another connection id, after dispatch or before confirmation.
+    objects.set("/docs/a.txt", file);
+    await renderServer("three", "reused");
+    await requestDelete("a.txt");
+    await renderServer("four", "reused");
+    assert.equal(document.querySelector('[role="dialog"]'), null, "changing the id also dismisses the old confirmation");
+    assert.equal(deletions.length, 3);
+    for (const outcome of ["failure", "success"]) {
+      const id = `pending-${outcome}`;
+      await renderServer(id, "reused");
+      const response = Promise.withResolvers();
+      beforeDelete = response.promise;
+      await requestDelete("a.txt");
+      await answer("删除");
+      assert.deepEqual(deletions.at(-1), [id, "/docs/a.txt", "file"]);
+      await renderServer(`next-${outcome}`, "reused");
+      const listingCount = listings.length;
+      await act(async () => {
+        if (outcome === "failure") response.reject(new Error("old connection failed"));
+        else response.resolve();
+      });
+      assert.equal(listings.length, listingCount, "a late response does not refresh the new connection");
+      assert.equal(document.querySelector(".sp-error"), null, "a late error stays out of the new connection");
+    }
   } finally {
     if (root) await act(async () => root.unmount());
     dom.window.close();

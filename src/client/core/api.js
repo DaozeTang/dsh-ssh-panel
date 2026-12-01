@@ -366,8 +366,10 @@ export class SshPanelApi {
     return this.call("sftpMkdir", { connectionId, path });
   }
 
-  sftpDelete(connectionId, path) {
-    return this.call("sftpDelete", { connectionId, path });
+  sftpDelete(connectionId, path, entryKind) {
+    const request = { connectionId, path };
+    if (entryKind !== undefined) request.entryKind = entryKind;
+    return this.call("sftpDelete", request);
   }
 
   sftpTransferList(connectionId) {

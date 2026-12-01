@@ -7,6 +7,11 @@
  * `npm run i18n:extract` — it reports missing and orphaned entries.
  */
 export const en = {
+  "读取文件属性失败，尚未发送删除请求": "Could not read the entry’s attributes. No delete request was sent.",
+  "删除文件或符号链接失败": "Could not delete the file or symbolic link",
+  "删除目录失败": "Could not remove the directory",
+  "无法确认删除结果，请先刷新目录再重试": "The deletion outcome is unknown. Refresh the directory before retrying.",
+  "请检查父目录的写入、执行权限及 ACL。": "Check the parent directory’s write and execute permissions and its ACL.",
   "功能开关": "Features",
   "控制面板标签与 Agent 可用的工具。": "Control sidebar tabs and the tools available to the agent.",
   "对话中的 AI 工具": "AI tools in chat",
@@ -333,7 +338,7 @@ export const en = {
   "取消收藏 ${path}": "Remove ${path} from favorites",
   "取消收藏当前目录": "Remove this directory from favorites",
   "全选": "Select all",
-  "确定删除远程路径 ${joinPath(cwd, entry.name)} ？此操作不可恢复。": "Delete the remote path ${joinPath(cwd, entry.name)}? This cannot be undone.",
+  "确定删除远程路径 ${path} ？此操作不可恢复。": "Delete the remote path ${path}? This cannot be undone.",
   "认证方式": "Authentication",
   "日志": "Logs",
   "日志：查看末尾 100 行": "Logs: last 100 lines",

@@ -142,10 +142,16 @@ try {
   const listed = async (dir) => (await call(sftp, "readdir", dir)).map((entry) => entry.filename);
   await call(sftp, "rename", "/binary-ish.dat", "/moved.dat");
   assert.equal((await listed("/")).includes("moved.dat"), true);
-  await call(sftp, "unlink", "/moved.dat");
+  const removedFile = await service.sftpDelete({ connectionId: "local-ssh", path: "/moved.dat", entryKind: "file" });
+  assert.deepEqual(removedFile, { ok: true, value: { path: "/moved.dat", isDirectory: false } });
   assert.equal((await listed("/")).includes("moved.dat"), false);
+  const nonempty = await service.sftpDelete({ connectionId: "local-ssh", path: "/work" });
+  assert.equal(nonempty.ok, false);
+  assert.equal(nonempty.error.code, "sftp-delete-failed");
+  assert.deepEqual(await listed("/work"), ["app.conf"]);
   await call(sftp, "unlink", "/work/app.conf");
-  await call(sftp, "rmdir", "/work");
+  const removedDir = await service.sftpDelete({ connectionId: "local-ssh", path: "/work" });
+  assert.deepEqual(removedDir, { ok: true, value: { path: "/work", isDirectory: true } });
   assert.equal((await listed("/")).includes("work"), false);
 
   // ── the sandbox boundary holds ───────────────────────────────────────────

@@ -103,7 +103,8 @@ export const sftpMkdirResultSchema = resultSchema(
 
 export const sftpDeleteRequestSchema = z.object({
   connectionId: z.string().optional(),
-  path: z.string().min(1)
+  path: z.string().min(1),
+  entryKind: z.enum(["file", "symlink"]).optional()
 });
 
 export const sftpDeleteResultSchema = resultSchema(
