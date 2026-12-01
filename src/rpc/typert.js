@@ -9,7 +9,7 @@ import { DECLARATIONS } from "./declarations/index.js";
 import { MEMBERS } from "./typert.generated.js";
 
 export const TYPERT = {
-  package: "dsh-harbor",
+  package: "dsh-ssh-panel",
   face: "host",
   schemas: [
     // 0.1.6-alpha.2 loader requires create(); alpha.1 registry reads .schema — ship both.
@@ -25,8 +25,8 @@ export const TYPERT = {
         summary: "SSH remote sessions backed by ssh2.",
         tags: [],
         jsDoc: "/**\n * SSH remote terminal sessions for the Web UI.\n */",
-        key: "harbor",
-        exportName: "HarborService",
+        key: "ssh-panel",
+        exportName: "SshPanelService",
         members: MEMBERS,
         types: DECLARATIONS
       }

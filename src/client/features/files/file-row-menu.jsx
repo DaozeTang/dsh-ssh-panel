@@ -15,7 +15,7 @@ export function FileRowMenu({
   if (entry === null) return null;
   return (
     <Menu open anchorRef={anchorRef} onClose={onClose} align="end">
-      <MenuLabel><span className="hb-files__menuname">{entry.name}</span></MenuLabel>
+      <MenuLabel><span className="sp-files__menuname">{entry.name}</span></MenuLabel>
       {entry.isDirectory && onCd !== undefined && (
         <MenuItem icon="terminal" disabled={busy} onSelect={() => { onClose(); onCd(joinPath(cwd, entry.name)); }}>
           {t("在右侧终端 cd 到此目录")}

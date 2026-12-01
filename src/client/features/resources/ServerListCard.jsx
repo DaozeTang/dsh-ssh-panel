@@ -124,11 +124,11 @@ export function ServerListCard({
           </InputGroup>
         )}
 
-        <details className="hb-settings-fold">
-          <summary className="hb-caption">{t("管理分组")}</summary>
-          <div className="hb-stack hb-stack--tight">
+        <details className="sp-settings-fold">
+          <summary className="sp-caption">{t("管理分组")}</summary>
+          <div className="sp-stack sp-stack--tight">
             <form
-              className="hb-settings-formrow"
+              className="sp-settings-formrow"
               onSubmit={(event) => { event.preventDefault(); if (!creatingGroup) void createGroup(); }}
             >
               <TextInput
@@ -136,18 +136,18 @@ export function ServerListCard({
                 onChange={(event) => setNewGroupName(event.target.value)}
                 aria-label={t("分组名称")}
                 placeholder={t("例如：生产环境")}
-                className="hb-settings-grow"
+                className="sp-settings-grow"
               />
               <Button type="submit" variant="secondary" size="sm" disabled={creatingGroup || !newGroupName.trim()} busy={creatingGroup}>
                 {t("创建")}
               </Button>
             </form>
             {groups.length > 0 && (
-              <div className="hb-settings-list">
+              <div className="sp-settings-list">
                 {groups.map((group) => (
                   <Row
                     key={group.groupId}
-                    leading={<Icon name="folder-open-outline" size={14} className="hb-tertiary" />}
+                    leading={<Icon name="folder-open-outline" size={14} className="sp-tertiary" />}
                     title={group.name}
                     meta={t(`（${group.profileCount}）`)}
                     actions={
@@ -167,28 +167,28 @@ export function ServerListCard({
         </details>
 
         {loading ? (
-          <div className="hb-quiet">{t("加载 SSH 资源中…")}</div>
+          <div className="sp-quiet">{t("加载 SSH 资源中…")}</div>
         ) : profiles.length === 0 ? (
           <EmptyState icon="server" title={t("还没有保存的服务器。新增后可一键连接并打开右侧终端。")} />
         ) : query && visibleProfiles === 0 ? (
           <EmptyState icon="search-outline" title={t("没有匹配的服务器。")} text={t("换个名称、地址或分组试试。")} />
         ) : (
-          <div className="hb-settings-groups">
+          <div className="sp-settings-groups">
             {groups.map((group) => {
               const key = `group:${group.groupId}`;
               const collapsed = !query && collapsedGroups.has(key);
               const items = groupedProfiles.get(group.groupId) ?? [];
               if (query && !items.length) return null;
               return (
-                <section key={group.groupId} className="hb-settings-group">
-                  <button type="button" className="hb-settings-group__head" onClick={() => toggleGroup(key)} aria-expanded={!collapsed}>
-                    <Icon name={collapsed ? "chevron-right-outline" : "chevron-down-outline"} size={14} className="hb-tertiary" />
-                    <span className="hb-settings-group__name">{group.name}</span>
+                <section key={group.groupId} className="sp-settings-group">
+                  <button type="button" className="sp-settings-group__head" onClick={() => toggleGroup(key)} aria-expanded={!collapsed}>
+                    <Icon name={collapsed ? "chevron-right-outline" : "chevron-down-outline"} size={14} className="sp-tertiary" />
+                    <span className="sp-settings-group__name">{group.name}</span>
                     <Badge>{items.length}</Badge>
                   </button>
                   {!collapsed && (items.length === 0
-                    ? <div className="hb-quiet hb-settings-empty">{t("这个分组还没有服务器。")}</div>
-                    : <div className="hb-settings-list">{items.map(renderServer)}</div>)}
+                    ? <div className="sp-quiet sp-settings-empty">{t("这个分组还没有服务器。")}</div>
+                    : <div className="sp-settings-list">{items.map(renderServer)}</div>)}
                 </section>
               );
             })}
@@ -196,13 +196,13 @@ export function ServerListCard({
               const key = "ungrouped";
               const collapsed = !query && collapsedGroups.has(key);
               return (
-                <section className="hb-settings-group">
-                  <button type="button" className="hb-settings-group__head" onClick={() => toggleGroup(key)} aria-expanded={!collapsed}>
-                    <Icon name={collapsed ? "chevron-right-outline" : "chevron-down-outline"} size={14} className="hb-tertiary" />
-                    <span className="hb-settings-group__name">{t("未分组")}</span>
+                <section className="sp-settings-group">
+                  <button type="button" className="sp-settings-group__head" onClick={() => toggleGroup(key)} aria-expanded={!collapsed}>
+                    <Icon name={collapsed ? "chevron-right-outline" : "chevron-down-outline"} size={14} className="sp-tertiary" />
+                    <span className="sp-settings-group__name">{t("未分组")}</span>
                     <Badge>{ungrouped.length}</Badge>
                   </button>
-                  {!collapsed && <div className="hb-settings-list">{ungrouped.map(renderServer)}</div>}
+                  {!collapsed && <div className="sp-settings-list">{ungrouped.map(renderServer)}</div>}
                 </section>
               );
             })()}

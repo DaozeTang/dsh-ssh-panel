@@ -3,7 +3,7 @@ import { t } from "../../i18n/core.js";
 import { shellQuote } from "../policy/safety.js";
 
 /** Resolve a unique foreground POSIX shell on this SSH transport, never by PID age. */
-export const EXEC_CWD_MARKER = '__DSH_HARBOR_CWD_V2__';
+export const EXEC_CWD_MARKER = '__DSH_SSH_PANEL_CWD_V2__';
 export const EXEC_CWD_ERROR_PREFIX = 'ssh_exec:';
 const POSIX_SHELLS = new Set(['bash', 'zsh', 'sh', 'dash', 'ash', 'ksh', 'mksh']);
 export function posixLoginShell(name) {

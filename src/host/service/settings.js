@@ -136,7 +136,7 @@ export const withSettings = (Base) => class extends Base {
    * the gate kept blocking.
    */
   resolveExecPolicy(connectionId, ownerSessionId) {
-    const base = this.resolveHarborExecPolicy(connectionId, ownerSessionId);
+    const base = this.resolveSshPanelExecPolicy(connectionId, ownerSessionId);
     const dsh = this.dshPermissionFor(ownerSessionId);
     return dsh === null ? base : composeExecPolicy(base, dsh);
   }
@@ -144,7 +144,7 @@ export const withSettings = (Base) => class extends Base {
   /**
    * The DSH session ceiling for one conversation, or null when the host has
    * no permission-preset service (or the lookup cannot be completed). A null
-   * result must preserve the historical Harbor policy exactly.
+   * result must preserve the historical SSH panel policy exactly.
    *
    * @param {unknown} ownerSessionId - the conversation that owns the terminal.
    * @returns {object|null} the normalized DSH ceiling.
@@ -161,7 +161,7 @@ export const withSettings = (Base) => class extends Base {
   }
 
   /**
-   * Resolve one conversation id to its live DSH Session. Harbor's terminal
+   * Resolve one conversation id to its live DSH Session. the SSH panel's terminal
    * owner is usually the top-level conversation, so this is the session whose
    * permission selector the user actually sees.
    *
@@ -185,14 +185,14 @@ export const withSettings = (Base) => class extends Base {
   }
 
   /**
-   * Harbor's own layer resolution, before the DSH session ceiling is applied.
+   * the SSH panel's own layer resolution, before the DSH session ceiling is applied.
    * Kept separate so tests and panels can explain each layer independently.
    *
    * @param {string|undefined} connectionId - the target connection.
    * @param {unknown} ownerSessionId - the calling conversation.
-   * @returns {{mode: string, source: string, allow: string[], exact?: string[]}} the Harbor tier.
+   * @returns {{mode: string, source: string, allow: string[], exact?: string[]}} the SSH panel tier.
    */
-  resolveHarborExecPolicy(connectionId, ownerSessionId) {
+  resolveSshPanelExecPolicy(connectionId, ownerSessionId) {
     const global = this.globalExecPolicy();
     const exact = normalizeExactRules(this.execPolicyExact);
     const rules = exact.length ? { exact } : {};
@@ -281,7 +281,7 @@ export const withSettings = (Base) => class extends Base {
     if (conn === void 0) return { ok: false, error: fail("no-connection", `connection "${request.connectionId}" does not exist`) };
     // The DSH session mode is a ceiling. Auto review and read-only own the
     // decision entirely; workspace-write cannot be widened to custom/allowAll
-    // from Harbor. Refuse before mutating so a direct RPC cannot bypass the
+    // from SSH panel. Refuse before mutating so a direct RPC cannot bypass the
     // menu's disabled rows.
     const dsh = this.dshPermissionFor(request.sessionId);
     const refusal = dshPolicyRefusal(dsh, policy.mode);

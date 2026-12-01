@@ -12,13 +12,13 @@
 import fs from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import HarborService from "../src/index.js";
+import SshPanelService from "../src/index.js";
 import { DESCRIPTORS } from "../src/rpc/descriptors.js";
 import { deriveMembers } from "../src/rpc/typert-members.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const target = join(root, "src/rpc/typert.generated.js");
-const members = deriveMembers(DESCRIPTORS, HarborService.prototype);
+const members = deriveMembers(DESCRIPTORS, SshPanelService.prototype);
 
 const render = (entries) =>
   [

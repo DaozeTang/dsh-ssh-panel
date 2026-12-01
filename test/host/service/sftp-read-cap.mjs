@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { MAX_FILE_READ_BYTES } from "../../../src/host/service/constants.js";
 
 /**
@@ -21,7 +21,7 @@ async function* oneChunkPerTick(chunks) {
 }
 
 function serviceWith(chunks) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.resolveConnection = () => ({ ok: true, connectionId: "c1", connection: { id: "c1" } });
   service.requireSftp = async () => ({
     ok: true,
@@ -91,7 +91,7 @@ function fileOfSize(size, chunkSize = 32 * 1024) {
 
 // ── several chunks in one tick never exceed the budget ──
 {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.resolveConnection = () => ({ ok: true, connectionId: "c1", connection: { id: "c1" } });
   service.requireSftp = async () => ({
     ok: true,

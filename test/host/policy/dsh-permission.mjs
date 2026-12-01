@@ -1,13 +1,13 @@
 /**
  * DSH permission ceiling: the pure mapping plus the service composition.
  *
- * The point of this layer is that Harbor stops being a second, unaware gate:
+ * The point of this layer is that SSH panel stops being a second, unaware gate:
  * auto review and full access stand its deny-list down, workspace-write keeps
  * a standard ceiling, read-only refuses instead of asking, and an explicit
- * Harbor session switch may only tighten. These assertions pin that contract.
+ * SSH panel session switch may only tighten. These assertions pin that contract.
  */
 import assert from "node:assert/strict";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import {
   composeExecPolicy,
   dshPolicyRefusal,
@@ -32,7 +32,7 @@ const readOnly = normalizeDshPermission({ preset: "read-only", sandbox: "read-on
 assert.equal(readOnly.ceiling, "readOnly");
 assert.equal(readOnly.source, "dsh-read-only");
 
-// Unknown facts must not widen or narrow the historical Harbor behavior.
+// Unknown facts must not widen or narrow the historical SSH panel behavior.
 assert.equal(normalizeDshPermission({ preset: "custom", sandbox: "nonsense", approval: "ask" }), null);
 assert.equal(normalizeDshPermission({}), null);
 assert.equal(normalizeDshPermission(null), null);
@@ -50,7 +50,7 @@ assert.equal(fullPolicy.approval, "never");
 assert.equal(fullPolicy.dsh.ceiling, "allowAll");
 
 const tightened = composeExecPolicy(sessionStandard, full);
-assert.equal(tightened.mode, "standard", "a Harbor session switch can tighten full access");
+assert.equal(tightened.mode, "standard", "a SSH panel session switch can tighten full access");
 assert.equal(tightened.approval, "never");
 
 const workspacePolicy = composeExecPolicy({ mode: "allowAll", source: "global", allow: [] }, workspace);
@@ -119,7 +119,7 @@ assert.equal(readDshPermission(undefined, { id: "s1" }), null);
 assert.equal(readDshPermission(fakeContext({ preset: "auto", sandbox: "danger-full-access", approval: "ask" }), undefined), null);
 
 // A prototype service with no context keeps the historical policy.
-const bare = Object.create(HarborService.prototype);
+const bare = Object.create(SshPanelService.prototype);
 bare.connections = new Map([["c1", { profileId: null, execPolicyOverrides: new Map() }]]);
 bare.profileTable = null;
 bare.execPolicy = "standard";
@@ -130,7 +130,7 @@ assert.equal(bare.resolveExecPolicy("c1", "s1").dsh, undefined);
 
 // ── service composition and the set guard ───────────────────────────────────
 function serviceWith(ctx) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.ctx = ctx;
   service.connections = new Map([["c1", { profileId: null, execPolicyOverrides: new Map() }]]);
   service.profileTable = null;

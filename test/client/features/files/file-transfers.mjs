@@ -1,5 +1,5 @@
 // The file-transfer registry: a transfer must outlive the pane that started
-// it. HarborPanel keys HarborFiles by connection id, so switching server tabs
+// it. SshPanel keys SshPanelFiles by connection id, so switching server tabs
 // remounts the pane — while the task list and its AbortControllers lived in
 // component state, that remount aborted every running upload and left a
 // partial file on the remote host.

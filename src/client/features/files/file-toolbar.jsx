@@ -24,15 +24,15 @@ export function FileToolbar({
 
   return (
     <Fragment>
-      <div className="hb-files__bar">
+      <div className="sp-files__bar">
         <IconButton icon="chevron-up-outline" size="sm" label={t("上级目录")} onClick={onGoUp} disabled={cwd === "" || cwd === "/"} />
-        <div className="hb-crumbs" title={cwd} aria-label={t("当前远程路径")}>
+        <div className="sp-crumbs" title={cwd} aria-label={t("当前远程路径")}>
           {crumbsOf(cwd).map((crumb, index) => (
             <Fragment key={crumb.path}>
-              {index > 0 && <Icon name="chevron-right-outline" size={12} className="hb-files__sep" />}
+              {index > 0 && <Icon name="chevron-right-outline" size={12} className="sp-files__sep" />}
               <button
                 type="button"
-                className="hb-crumb"
+                className="sp-crumb"
                 title={index === 0 ? t("服务器根目录") : crumb.path}
                 onClick={() => { void onNavigate(crumb.path); }}
               >
@@ -43,10 +43,10 @@ export function FileToolbar({
           ))}
         </div>
         {favorites.some((path) => path !== cwd) && (
-          <div className="hb-files__favorites" role="group" aria-label={t("收藏的路径")}>
+          <div className="sp-files__favorites" role="group" aria-label={t("收藏的路径")}>
             {favorites.map((path) => (
               path === cwd ? null : (
-                <span key={path} className="hb-files__favorite">
+                <span key={path} className="sp-files__favorite">
                   <Pill icon="folder-close" title={path} onClick={() => { void onNavigate(path); }}>{basenameOf(path)}</Pill>
                   <IconButton icon="close-outline" size="sm" label={t(`取消收藏 ${path}`)} onClick={() => onUnpin(path)} />
                 </span>
@@ -54,7 +54,7 @@ export function FileToolbar({
             ))}
           </div>
         )}
-        {busy && <span className="hb-files__busy"><Spinner label={t("加载中…")} /></span>}
+        {busy && <span className="sp-files__busy"><Spinner label={t("加载中…")} /></span>}
         <IconButton
           icon="pin-outline"
           size="sm"
@@ -66,7 +66,7 @@ export function FileToolbar({
           onClick={onPinCurrent}
         />
         {canResumeDownloads && (
-          <span className="hb-files__anchor" ref={moreAnchorRef}>
+          <span className="sp-files__anchor" ref={moreAnchorRef}>
             <IconButton
               icon="ellipsis-outline"
               size="sm"
@@ -84,11 +84,11 @@ export function FileToolbar({
           {t("允许下载跨重启续传")}
         </MenuItem>
         {persistDownloads && (
-          <div className="hb-files__menunote">{t("未完成的文件会以明文保存在此浏览器的本地存储中，占用磁盘空间；请在完成后或不再需要时清理。")}</div>
+          <div className="sp-files__menunote">{t("未完成的文件会以明文保存在此浏览器的本地存储中，占用磁盘空间；请在完成后或不再需要时清理。")}</div>
         )}
       </Menu>
 
-      <div className="hb-files__bar hb-files__bar--actions">
+      <div className="sp-files__bar sp-files__bar--actions">
         {/* A batch keeps running after this pane remounts, so the buttons must
             report that state instead of silently ignoring the click. */}
         <Button variant="primary" size="sm" icon="upload-outline" disabled={uploading || !ready} onClick={onChooseFiles}>{t("上传")}</Button>
@@ -107,7 +107,7 @@ export function FileToolbar({
         />
         <TextInput
           size="sm"
-          className="hb-files__filter"
+          className="sp-files__filter"
           value={filter}
           onChange={(event) => onFilterChange(event.target.value)}
           placeholder={t("过滤")}

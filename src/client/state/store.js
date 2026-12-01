@@ -25,22 +25,22 @@ function set(patch) {
   for (const listener of listeners) listener();
 }
 
-export function getHarborUiSnapshot() {
+export function getSshPanelUiSnapshot() {
   return snapshot;
 }
 
-function subscribeHarborUi(listener) {
+function subscribeSshPanelUi(listener) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 }
 
-export function useHarborUi() {
-  return useSyncExternalStore(subscribeHarborUi, getHarborUiSnapshot);
+export function useSshPanelUi() {
+  return useSyncExternalStore(subscribeSshPanelUi, getSshPanelUiSnapshot);
 }
 
-export function harborUiSetFeatures(features) {
+export function sshPanelUiSetFeatures(features) {
   set({ features });
 }
 
@@ -50,7 +50,7 @@ export function harborUiSetFeatures(features) {
  */
 let surfaceOpener = null;
 
-export function harborUiSetSurfaceOpener(opener) {
+export function sshPanelUiSetSurfaceOpener(opener) {
   surfaceOpener = typeof opener === "function" ? opener : null;
 }
 
@@ -59,11 +59,11 @@ export function harborUiSetSurfaceOpener(opener) {
  * resources page, for one — use this instead of manipulating pane state
  * directly, so a connect from the settings page also reveals the terminal.
  */
-export function harborUiRequestSurface() {
+export function sshPanelUiRequestSurface() {
   surfaceOpener?.();
 }
 
-export function harborUiSetConnections(connections) {
+export function sshPanelUiSetConnections(connections) {
   set({ connections });
 }
 
@@ -106,7 +106,7 @@ function announcedFor(sessionId) {
   return seen;
 }
 
-export function harborUiAnnounceAgentConnections(connections, { sessionId = null } = {}) {
+export function sshPanelUiAnnounceAgentConnections(connections, { sessionId = null } = {}) {
   const seen = announcedFor(sessionId);
   const fresh = [];
   for (const connection of connections) {
@@ -131,23 +131,23 @@ export function harborUiAnnounceAgentConnections(connections, { sessionId = null
 }
 
 /** Forget one conversation's announcements (session watcher unmount/remount). */
-export function harborUiResetAgentAnnouncements(sessionId) {
+export function sshPanelUiResetAgentAnnouncements(sessionId) {
   announcedAgentConnections.delete(sessionId ?? "");
 }
 
 /** Select the active connection (the tab whose terminal/files/tunnels show). */
-export function harborUiSetActiveConnection(connectionId) {
+export function sshPanelUiSetActiveConnection(connectionId) {
   set({ activeConnectionId: connectionId });
 }
 
-export function harborUiSetProjectTarget(connectionId, path) {
+export function sshPanelUiSetProjectTarget(connectionId, path) {
   set({ projectTarget: connectionId && path ? { connectionId, path } : null });
 }
 
-export function harborUiSetBusy(busy) {
+export function sshPanelUiSetBusy(busy) {
   set({ busy });
 }
 
-export function harborUiSetError(error) {
+export function sshPanelUiSetError(error) {
   set({ error });
 }

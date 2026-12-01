@@ -9,9 +9,9 @@ import { PatternTags } from "./PatternTags.jsx";
 import { dropSlot, dropIndex, previewShifts, insertionOffset } from "../drag-order.js";
 import { DEFAULT_PREVIEW_TEXT } from "../preview-text.js";
 import { confirmAction } from "../../../ui/kit.jsx";
-const button = { padding: "5px 8px", borderRadius: 5, cursor: "pointer", fontSize: 12, color: "inherit", background: "transparent", border: "1px solid var(--dsh-harbor-border, #3a414b)" };
+const button = { padding: "5px 8px", borderRadius: 5, cursor: "pointer", fontSize: 12, color: "inherit", background: "transparent", border: "1px solid var(--dsh-ssh-panel-border, #3a414b)" };
 const field = { boxSizing: "border-box", minWidth: 0, padding: "6px 8px", borderRadius: 5, fontSize: 12, color: "inherit",
-  background: "var(--dsh-harbor-input, #101418)", border: "1px solid var(--dsh-harbor-border, #3a414b)" };
+  background: "var(--dsh-ssh-panel-input, #101418)", border: "1px solid var(--dsh-ssh-panel-border, #3a414b)" };
 const DRAG_THRESHOLD = 6;
 
 /**
@@ -27,7 +27,7 @@ const STYLES = `
    laptop-height (windowed) windows instead of being scrolled out of view. */
 .dsh-appearance-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .dsh-appearance-section { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
-  padding: 4px 20px 18px; color: var(--dsh-harbor-text, #d7dbe2); }
+  padding: 4px 20px 18px; color: var(--dsh-ssh-panel-text, #d7dbe2); }
 /* The fieldset only carries the disabled semantics: display:contents keeps it
    out of layout so .dsh-scheme-fill is a normal flex item that can shrink;
    Chrome will not shrink flex children through a fieldset content box. */
@@ -47,25 +47,25 @@ const STYLES = `
 }
 .dsh-scheme-list[data-dragging="true"] { user-select: none; -webkit-user-select: none; }
 .dsh-scheme-row { position: relative; touch-action: pan-y; transition: transform .22s cubic-bezier(.22,.61,.36,1), background-color .16s ease, box-shadow .16s ease, border-color .16s ease; }
-.dsh-scheme-row:hover { background: color-mix(in srgb, var(--dsh-harbor-text, #d7dbe2) 5%, transparent); border-radius: 8px; }
+.dsh-scheme-row:hover { background: color-mix(in srgb, var(--dsh-ssh-panel-text, #d7dbe2) 5%, transparent); border-radius: 8px; }
 .dsh-scheme-list[data-dragging="true"] .dsh-scheme-row:hover { background: transparent; }
 .dsh-scheme-row[data-drag-source="true"] { border: 1px dashed #2d6cdf !important; border-radius: 8px;
   background: color-mix(in srgb, rgba(45,108,223,.10)) !important; }
 .dsh-scheme-row[data-drag-source="true"] > * { visibility: hidden; }
 .dsh-scheme-row[data-drop-target="true"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, rgba(45,108,223,.55)); border-radius: 8px; }
 .dsh-drag-handle { display: grid; place-items: center; width: 28px; height: 34px; padding: 0; border: 0; border-radius: 6px;
-  background: transparent; color: var(--dsh-harbor-muted, #8b93a1); cursor: grab; touch-action: none; }
-.dsh-drag-handle:hover, .dsh-drag-handle:focus-visible { background: color-mix(in srgb, var(--dsh-harbor-text, #d7dbe2) 10%, transparent); color: var(--dsh-harbor-text, #d7dbe2); }
+  background: transparent; color: var(--dsh-ssh-panel-muted, #8b93a1); cursor: grab; touch-action: none; }
+.dsh-drag-handle:hover, .dsh-drag-handle:focus-visible { background: color-mix(in srgb, var(--dsh-ssh-panel-text, #d7dbe2) 10%, transparent); color: var(--dsh-ssh-panel-text, #d7dbe2); }
 .dsh-drag-handle:active, .dsh-scheme-list[data-dragging="true"] .dsh-drag-handle { cursor: grabbing; }
 .dsh-scheme-ghost { position: fixed; z-index: 2147483000; pointer-events: none; opacity: .97;
-  background: var(--dsh-harbor-surface, #161b21); color: var(--dsh-harbor-text, #d7dbe2);
+  background: var(--dsh-ssh-panel-surface, #161b21); color: var(--dsh-ssh-panel-text, #d7dbe2);
   border: 1px solid #2d6cdf; border-radius: 8px;
   box-shadow: 0 18px 40px rgba(0,0,0,.38), 0 2px 8px rgba(0,0,0,.24);
   animation: dsh-ghost-in .16s cubic-bezier(.22,.61,.36,1); will-change: left, top; }
 @keyframes dsh-ghost-in { from { opacity: 0; box-shadow: 0 2px 8px rgba(0,0,0,.2); } }
 .dsh-quick-hint { position: fixed; z-index: 2147483001; pointer-events: none; transform: translateX(-50%);
-  padding: 4px 8px; font-size: 11px; line-height: 1.6; white-space: nowrap; color: var(--dsh-harbor-text, #d7dbe2);
-  background: var(--dsh-harbor-surface, #161b21); border: 1px solid var(--dsh-harbor-border, #3a414b);
+  padding: 4px 8px; font-size: 11px; line-height: 1.6; white-space: nowrap; color: var(--dsh-ssh-panel-text, #d7dbe2);
+  background: var(--dsh-ssh-panel-surface, #161b21); border: 1px solid var(--dsh-ssh-panel-border, #3a414b);
   border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.28); }
 .dsh-drop-indicator { position: absolute; top: 0; left: 0; right: 0; height: 2px; margin-top: -1px; border-radius: 2px;
   background: #2d6cdf; box-shadow: 0 0 0 1px color-mix(in srgb, rgba(45,108,223,.30));
@@ -76,15 +76,15 @@ const STYLES = `
   border: 1px solid rgba(229,72,77,.5); border-radius: 5px; background: transparent; color: #e5484d; font-size: 11px; cursor: pointer; }
 .dsh-delete-entry:hover, .dsh-delete-entry:focus-visible { background: rgba(229,72,77,.12); border-color: #e5484d; }
 .dsh-case-toggle { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 8px; border-radius: 5px;
-  border: 1px solid var(--dsh-harbor-border, #3a414b); background: transparent; color: var(--dsh-harbor-muted, #8b93a1);
+  border: 1px solid var(--dsh-ssh-panel-border, #3a414b); background: transparent; color: var(--dsh-ssh-panel-muted, #8b93a1);
   font-size: 11px; cursor: pointer; white-space: nowrap; }
 .dsh-case-toggle[aria-pressed="true"] { background: #2d6cdf; border-color: #2d6cdf; color: #fff; }
 .dsh-case-toggle:disabled { cursor: not-allowed; opacity: .5; }
 .dsh-theme-badge { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border-radius: 999px; white-space: nowrap;
-  border: 1px solid var(--dsh-harbor-border, #3a414b); color: var(--dsh-harbor-muted, #8b93a1); font-size: 11px; line-height: 1.7; }
+  border: 1px solid var(--dsh-ssh-panel-border, #3a414b); color: var(--dsh-ssh-panel-muted, #8b93a1); font-size: 11px; line-height: 1.7; }
 .dsh-theme-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; border-width: 1px; border-style: solid; }
 .dsh-export-toast { position: absolute; right: 0; top: calc(100% + 6px); z-index: 41; width: max-content; max-width: min(340px, 60vw); padding: 6px 10px;
-  font-size: 11px; line-height: 1.5; color: var(--dsh-harbor-text, #d7dbe2); background: var(--dsh-harbor-surface, #161b21);
+  font-size: 11px; line-height: 1.5; color: var(--dsh-ssh-panel-text, #d7dbe2); background: var(--dsh-ssh-panel-surface, #161b21);
   border: 1px solid #2d6cdf; border-radius: 7px; box-shadow: 0 10px 30px rgba(0,0,0,.28);
   pointer-events: none; animation: dsh-toast-in .16s ease-out; }
 @keyframes dsh-toast-in { from { opacity: 0; transform: translateY(-4px); } }
@@ -92,7 +92,7 @@ const STYLES = `
 .dsh-case-wrap > button:disabled { pointer-events: none; }
 .dsh-reset-popover { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; width: min(440px, 100%);
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; font-size: 12px;
-  background: var(--dsh-harbor-surface, #161b21); border: 1px solid #2d6cdf; border-radius: 8px;
+  background: var(--dsh-ssh-panel-surface, #161b21); border: 1px solid #2d6cdf; border-radius: 8px;
   box-shadow: 0 10px 30px rgba(0,0,0,.28); }
 @media (max-width: 720px) { .dsh-reset-popover { left: 0; right: 0; width: auto; } }
 @media (prefers-reduced-motion: reduce) {
@@ -112,17 +112,17 @@ function BackgroundField({ label, value, onChange, onReset, resetLabel }) {
   const id = React.useId();
   React.useEffect(() => setHex(value), [value]);
   return <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 }}>
-    <label htmlFor={id} style={{ color: "var(--dsh-harbor-muted, #8b93a1)" }}>{label}</label>
+    <label htmlFor={id} style={{ color: "var(--dsh-ssh-panel-muted, #8b93a1)" }}>{label}</label>
     <input id={id} type="color" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}
       style={{ width: 30, height: 24, padding: 2, boxSizing: "border-box", background: "transparent",
-        border: "1px solid var(--dsh-harbor-border, #3a414b)", borderRadius: 4 }} />
+        border: "1px solid var(--dsh-ssh-panel-border, #3a414b)", borderRadius: 4 }} />
     <input aria-label={label + " HEX"} value={hex} maxLength={7} spellCheck={false}
       onChange={(event) => { setHex(event.target.value); if (/^#[0-9a-f]{6}$/i.test(event.target.value)) onChange(event.target.value); }}
       onBlur={() => setHex(value)}
       style={{ ...field, height: 24, width: 78, padding: "0 6px", fontFamily: "monospace" }} />
     {onReset && <button type="button" aria-label={resetLabel} title={resetLabel} onClick={onReset}
       style={{ ...field, display: "inline-flex", alignItems: "center", justifyContent: "center",
-        height: 24, width: 24, padding: 0, cursor: "pointer", fontSize: 13, color: "var(--dsh-harbor-muted, #8b93a1)" }}>↺</button>}
+        height: 24, width: 24, padding: 0, cursor: "pointer", fontSize: 13, color: "var(--dsh-ssh-panel-muted, #8b93a1)" }}>↺</button>}
   </span>;
 }
 
@@ -140,7 +140,7 @@ function SchemeEntry({ entry, label, onChange, onDelete, dragging, onHandlePoint
       gridTemplateColumns: "28px minmax(120px, 220px) 34px 84px auto auto minmax(0, 1fr)",
       gridTemplateAreas: '"grip name color hex case del rest" "tags tags tags tags tags tags tags"',
       columnGap: 8, rowGap: 6, alignItems: "center",
-      padding: "10px 6px 10px 2px", borderBottom: "1px solid var(--dsh-harbor-border, #3a414b)" }}>
+      padding: "10px 6px 10px 2px", borderBottom: "1px solid var(--dsh-ssh-panel-border, #3a414b)" }}>
     <button type="button" data-drag-handle className="dsh-drag-handle" aria-label={t(`拖动排序 ${label}`)}
       onPointerDown={onHandlePointerDown}
       onPointerEnter={(event) => onShowHint(event, t("鼠标拖动或键盘聚焦后 Alt+↑/↓ 排序"), true)} onPointerLeave={onHideHint}
@@ -155,7 +155,7 @@ function SchemeEntry({ entry, label, onChange, onDelete, dragging, onHandlePoint
  : <label htmlFor={toggleId} style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</label>}
     </div>
     <input type="color" aria-label={label} value={entry.color} disabled={!entry.enabled} onChange={(event) => onChange({ color: event.target.value })}
-      style={{ ...control, gridArea: "color", width: 34, padding: 2, background: "transparent", border: "1px solid var(--dsh-harbor-border, #3a414b)", borderRadius: 4 }} />
+      style={{ ...control, gridArea: "color", width: 34, padding: 2, background: "transparent", border: "1px solid var(--dsh-ssh-panel-border, #3a414b)", borderRadius: 4 }} />
     <input aria-label={label + " HEX"} value={hex} disabled={!entry.enabled} maxLength={7} spellCheck={false}
       onChange={(event) => { setHex(event.target.value); if (/^#[0-9a-f]{6}$/i.test(event.target.value)) onChange({ color: event.target.value }); }} onBlur={() => setHex(entry.color)}
       style={{ ...field, ...control, gridArea: "hex", width: 84, padding: "0 6px", fontFamily: "monospace" }} />
@@ -222,7 +222,7 @@ export function TerminalDisplaySettings() {
   const backup = () => {
     const url = URL.createObjectURL(new Blob([exportScheme(getDisplaySettings(), resolved)], { type: "application/json" }));
     const link = document.createElement("a"); link.href = url;
-    link.download = `dsh-harbor-${resolved}-scheme-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+    link.download = `dsh-ssh-panel-${resolved}-scheme-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
     document.body.appendChild(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     showExported();
@@ -530,13 +530,13 @@ export function TerminalDisplaySettings() {
 
   return <section aria-label={t("终端显示")} className="dsh-appearance-section">
     <style>{STYLES}</style>
-    <p style={{ margin: "0 0 10px", flexShrink: 0, fontSize: 12, lineHeight: 1.6, color: "var(--dsh-harbor-muted, #8b93a1)" }}>{t("适用于所有 SSH 终端，修改后自动保存。")}</p>
+    <p style={{ margin: "0 0 10px", flexShrink: 0, fontSize: 12, lineHeight: 1.6, color: "var(--dsh-ssh-panel-muted, #8b93a1)" }}>{t("适用于所有 SSH 终端，修改后自动保存。")}</p>
     <fieldset style={{ border: 0, padding: 0, margin: "0 0 8px", flexShrink: 0, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px 18px" }}>
-      <legend style={{ float: "left", fontSize: 12, color: "var(--dsh-harbor-muted, #8b93a1)", marginRight: 2 }}>{t("终端主题")}</legend>
+      <legend style={{ float: "left", fontSize: 12, color: "var(--dsh-ssh-panel-muted, #8b93a1)", marginRight: 2 }}>{t("终端主题")}</legend>
       {[["system", t("跟随 DSH")], ["dark", t("深色")], ["light", t("浅色")]].map(([value, label]) => <label key={value} style={{ display: "flex", alignItems: "center", gap: 4, cursor: "pointer", fontSize: 12 }}>
         <input type="radio" name={radioName} value={value} checked={settings.theme === value} onChange={() => { setDisplaySettings({ theme: value }); setExported(false); setConfirmReset(false); }} />{label}
       </label>)}
-      <span aria-hidden="true" style={{ width: 1, height: 15, background: "var(--dsh-harbor-border, #3a414b)" }} />
+      <span aria-hidden="true" style={{ width: 1, height: 15, background: "var(--dsh-ssh-panel-border, #3a414b)" }} />
       <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, cursor: "pointer" }}>
         <input type="checkbox" checked={settings.highlightEnabled} onChange={(event) => { setDisplaySettings({ highlightEnabled: event.target.checked }); setConfirmReset(false); setExported(false); }} />{t("启用语义高亮")}
       </label>
@@ -579,9 +579,9 @@ export function TerminalDisplaySettings() {
         still saved, so disabling is both calmer and more honest. */}
     <fieldset disabled={!settings.highlightEnabled} className="dsh-scheme-fieldset" style={{ display: "contents" }}>
       <div className="dsh-scheme-fill" style={{ opacity: settings.highlightEnabled ? 1 : 0.55, transition: "opacity .15s ease" }}>
-      <p style={{ fontSize: 11, lineHeight: 1.6, margin: "0 0 8px", flexShrink: 0, color: "var(--dsh-harbor-muted, #8b93a1)" }}>{t("拖动左侧手柄排序，点击标签编辑。")}</p>
+      <p style={{ fontSize: 11, lineHeight: 1.6, margin: "0 0 8px", flexShrink: 0, color: "var(--dsh-ssh-panel-muted, #8b93a1)" }}>{t("拖动左侧手柄排序，点击标签编辑。")}</p>
       <div ref={listRef} className="dsh-scheme-list" onClickCapture={onListClickCapture} onScroll={hideQuickHint}
-        style={{ paddingRight: 6, borderTop: "1px solid var(--dsh-harbor-border, #3a414b)" }}>
+        style={{ paddingRight: 6, borderTop: "1px solid var(--dsh-ssh-panel-border, #3a414b)" }}>
         {entries.map((entry) => {
           const custom = !Object.hasOwn(labels, entry.id), label = custom ? (entry.name || t("自定义配色项")) : labels[entry.id];
           return <SchemeEntry key={`${resolved}:${entry.id}`} entry={entry} label={label} dragging={dragId === entry.id}

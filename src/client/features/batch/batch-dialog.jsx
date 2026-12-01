@@ -49,7 +49,7 @@ export function BatchDialog({ api, task, onClose }) {
       footer={
         <>
           <Button variant="ghost" disabled={busy} onClick={() => { api.batchCancel(task.batchId).catch(() => {}); onClose(); }}>{t("取消")}</Button>
-          <span className="hb-spacer" />
+          <span className="sp-spacer" />
           <Button
             variant="primary"
             disabled={busy || results !== null || chosen.length === 0}
@@ -61,18 +61,18 @@ export function BatchDialog({ api, task, onClose }) {
         </>
       }
     >
-      <div className="hb-stack">
+      <div className="sp-stack">
         {task.dangerous === true && (
           <ErrorNote>{t(`危险命令：${task.reason}。确认将对勾选的全部服务器执行。`)}</ErrorNote>
  )}
-        <pre className="hb-mono hb-scroll" style={{ margin: 0, padding: "10px 12px", borderRadius: 8, background: "var(--hb-surface-sunken)", maxHeight: 140, overflow: "auto", whiteSpace: "pre-wrap" }}>
+        <pre className="sp-mono sp-scroll" style={{ margin: 0, padding: "10px 12px", borderRadius: 8, background: "var(--sp-surface-sunken)", maxHeight: 140, overflow: "auto", whiteSpace: "pre-wrap" }}>
           {task.command}
         </pre>
 
-        <div className="hb-inline">
-          <span className="hb-subtitle">{t("目标服务器")}</span>
+        <div className="sp-inline">
+          <span className="sp-subtitle">{t("目标服务器")}</span>
           <Badge>{chosen.length}/{profiles.length}</Badge>
-          <span className="hb-spacer" />
+          <span className="sp-spacer" />
           <Button
             size="sm"
             variant="ghost"
@@ -83,12 +83,12 @@ export function BatchDialog({ api, task, onClose }) {
           </Button>
         </div>
 
-        <div className="hb-scroll" style={{ maxHeight: 220, border: "1px solid var(--hb-border-faint)", borderRadius: 8, padding: 4 }}>
-          {profiles.length === 0 && <div className="hb-quiet hb-pad--tight">{t("还没有保存任何服务器。")}</div>}
+        <div className="sp-scroll" style={{ maxHeight: 220, border: "1px solid var(--sp-border-faint)", borderRadius: 8, padding: 4 }}>
+          {profiles.length === 0 && <div className="sp-quiet sp-pad--tight">{t("还没有保存任何服务器。")}</div>}
           {profiles.map((profile) => (
             <label
               key={profile.profileId}
-              className="hb-row hb-row--interactive"
+              className="sp-row sp-row--interactive"
               style={{ cursor: results === null ? "pointer" : "default" }}
             >
               <Checkbox
@@ -96,9 +96,9 @@ export function BatchDialog({ api, task, onClose }) {
                 disabled={results !== null || busy}
                 onChange={(value) => setSelected((current) => ({ ...current, [profile.profileId]: value }))}
               />
-              <div className="hb-row__main">
-                <div className="hb-row__title">{profile.name || profile.host}</div>
-                <div className="hb-row__meta hb-mono">{profile.username}@{profile.host}:{profile.port}</div>
+              <div className="sp-row__main">
+                <div className="sp-row__title">{profile.name || profile.host}</div>
+                <div className="sp-row__meta sp-mono">{profile.username}@{profile.host}:{profile.port}</div>
               </div>
             </label>
  ))}
@@ -107,28 +107,28 @@ export function BatchDialog({ api, task, onClose }) {
         {error !== null && <ErrorNote>{error}</ErrorNote>}
 
         {results !== null && (
-          <div className="hb-stack hb-stack--tight">
-            <div className="hb-inline">
-              <span className="hb-subtitle">{t("执行结果")}</span>
+          <div className="sp-stack sp-stack--tight">
+            <div className="sp-inline">
+              <span className="sp-subtitle">{t("执行结果")}</span>
               <Badge tone="ok">{results.filter((item) => item.ok && !item.timedOut).length} {t("成功")}</Badge>
               {results.some((item) => item.timedOut) && <Badge tone="warn">{results.filter((item) => item.timedOut).length} {t("超时")}</Badge>}
               {results.some((item) => !item.ok && !item.timedOut) && <Badge tone="err">{results.filter((item) => !item.ok && !item.timedOut).length} {t("失败")}</Badge>}
             </div>
-            <div className="hb-scroll hb-stack hb-stack--tight" style={{ maxHeight: 280 }}>
+            <div className="sp-scroll sp-stack sp-stack--tight" style={{ maxHeight: 280 }}>
               {results.map((result, index) => (
-                <div key={index} style={{ border: "1px solid var(--hb-border-faint)", borderRadius: 8, padding: "8px 10px" }}>
-                  <div className="hb-inline" style={{ gap: 6 }}>
+                <div key={index} style={{ border: "1px solid var(--sp-border-faint)", borderRadius: 8, padding: "8px 10px" }}>
+                  <div className="sp-inline" style={{ gap: 6 }}>
                     <Icon name={result.timedOut ? "warning-triangle-outline" : result.ok ? "check-circle-fill" : "close-outline"} size={14} />
-                    <span className="hb-strong">{result.name || result.host}</span>
+                    <span className="sp-strong">{result.name || result.host}</span>
                     {result.timedOut && <Badge tone="warn">{t("超时")}</Badge>}
                     {result.truncated && <Badge>{t("输出已截断")}</Badge>}
-                    <span className="hb-spacer" />
-                    {result.exitCode !== null && <span className="hb-quiet hb-mono">exit {result.exitCode}</span>}
+                    <span className="sp-spacer" />
+                    {result.exitCode !== null && <span className="sp-quiet sp-mono">exit {result.exitCode}</span>}
                   </div>
                   {result.error && (result.stdout || result.stderr) && (
-                    <div className="hb-quiet" style={{ marginTop: 6 }}>{result.error}</div>
+                    <div className="sp-quiet" style={{ marginTop: 6 }}>{result.error}</div>
                   )}
-                  <pre className="hb-mono" style={{ margin: "6px 0 0", whiteSpace: "pre-wrap", wordBreak: "break-all", maxHeight: 160, overflow: "auto" }}>
+                  <pre className="sp-mono" style={{ margin: "6px 0 0", whiteSpace: "pre-wrap", wordBreak: "break-all", maxHeight: 160, overflow: "auto" }}>
                     {`${result.stdout ?? ""}${result.stderr ?? ""}` || result.error || t("(无输出)")}
                   </pre>
                 </div>

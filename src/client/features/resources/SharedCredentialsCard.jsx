@@ -9,15 +9,15 @@ export function SharedCredentialsCard({ sharedCredentials, loading, onAdd, onEdi
         action={<Button variant="secondary" size="sm" icon="plus-outline" onClick={onAdd}>{t("新增共享凭据")}</Button>}
       >
         {loading ? (
-          <div className="hb-quiet">{t("加载 SSH 资源中…")}</div>
+          <div className="sp-quiet">{t("加载 SSH 资源中…")}</div>
         ) : sharedCredentials.length === 0 ? (
           <EmptyState icon="key" title={t("还没有共享凭据。")} text={t("新增后可在服务器表单里复用同一份凭据。")} />
         ) : (
-          <div className="hb-settings-list">
+          <div className="sp-settings-list">
             {sharedCredentials.map((item) => (
               <Row
                 key={item.credentialId}
-                leading={<Icon name="key" size={16} className="hb-tertiary" />}
+                leading={<Icon name="key" size={16} className="sp-tertiary" />}
                 title={item.name}
                 meta={
                   <>

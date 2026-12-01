@@ -135,13 +135,13 @@ export function TunnelsPane({ api, connectionId, active = true }) {
  : tunnel.kind === "local" ? t("本地转发") : t("远程转发");
 
   return (
-    <div className="hb-pane hb-pad hb-stack">
-      <div className="hb-pane__head">
-        <div className="hb-pane__heading">
-          <div className="hb-title">{t("端口转发")}</div>
-          <div className="hb-quiet">{t("所有隧道都随这台服务器的连接存活；断开连接即全部关闭。")}</div>
+    <div className="sp-pane sp-pad sp-stack">
+      <div className="sp-pane__head">
+        <div className="sp-pane__heading">
+          <div className="sp-title">{t("端口转发")}</div>
+          <div className="sp-quiet">{t("所有隧道都随这台服务器的连接存活；断开连接即全部关闭。")}</div>
         </div>
-        <div className="hb-pane__actions">
+        <div className="sp-pane__actions">
           <IconButton icon="refresh-outline" label={t("刷新")} onClick={() => void load()} disabled={busy || tunnels === null} />
           <Button variant="secondary" size="sm" icon="plus-outline" onClick={() => setFormOpen(true)} disabled={!connectionId}>
             {t("新建转发")}
@@ -151,9 +151,9 @@ export function TunnelsPane({ api, connectionId, active = true }) {
 
       {error !== null && <ErrorNote>{error}</ErrorNote>}
 
-      <div className="hb-scroll hb-stack hb-stack--tight" style={{ flex: 1, minHeight: 0 }}>
+      <div className="sp-scroll sp-stack sp-stack--tight" style={{ flex: 1, minHeight: 0 }}>
         {tunnels === null && (
-          <div className="hb-liststate"><span className="hb-spinner" />{t("加载中…")}</div>
+          <div className="sp-liststate"><span className="sp-spinner" />{t("加载中…")}</div>
  )}
         {tunnels !== null && tunnels.length === 0 && (
           <EmptyState
@@ -169,13 +169,13 @@ export function TunnelsPane({ api, connectionId, active = true }) {
             leading={<Dot tone={tunnel.active ? "ok" : "idle"} />}
             title={
               <>
-                <span className="hb-tunnel__kind">{describe(tunnel)}</span>
-                <span className="hb-tunnel__addr hb-quiet hb-mono" title={`${tunnel.bindAddr}:${tunnel.bindPort}`}>{tunnel.bindAddr}:{tunnel.bindPort}</span>
+                <span className="sp-tunnel__kind">{describe(tunnel)}</span>
+                <span className="sp-tunnel__addr sp-quiet sp-mono" title={`${tunnel.bindAddr}:${tunnel.bindPort}`}>{tunnel.bindAddr}:{tunnel.bindPort}</span>
               </>
             }
             meta={
               <>
-                <span className="hb-mono hb-truncate" title={tunnel.tunnelId}>
+                <span className="sp-mono sp-truncate" title={tunnel.tunnelId}>
                   {tunnel.kind === "dynamic"
                     ? `SOCKS5 · ${tunnel.tunnelId}`
                     : tunnel.kind === "remote"
@@ -202,12 +202,12 @@ export function TunnelsPane({ api, connectionId, active = true }) {
         footer={
           <>
             <Button variant="ghost" onClick={() => setFormOpen(false)} disabled={busy}>{t("取消")}</Button>
-            <span className="hb-spacer" />
+            <span className="sp-spacer" />
             <Button variant="primary" onClick={start} busy={busy} disabled={!canStart} data-modal-autofocus>{t("启动")}</Button>
           </>
         }
       >
-        <div className="hb-stack">
+        <div className="sp-stack">
           <Field label={t("类型")}>
             <SegmentedControl
               value={kind}
@@ -220,7 +220,7 @@ export function TunnelsPane({ api, connectionId, active = true }) {
             />
           </Field>
           {kind !== "remote" && (
-            <div className="hb-grid hb-grid--2">
+            <div className="sp-grid sp-grid--2">
               <Field label={t("绑定地址")} hint={t("留空为 127.0.0.1")}>
                 <TextInput value={form.bindAddr} onChange={set("bindAddr")} mono />
               </Field>
@@ -230,7 +230,7 @@ export function TunnelsPane({ api, connectionId, active = true }) {
             </div>
           )}
           {!isDynamic && (
-            <div className="hb-grid hb-grid--2">
+            <div className="sp-grid sp-grid--2">
               <Field label={kind === "local" ? t("目标主机（服务器可达）") : t("服务器监听主机")}>
                 <TextInput value={form.remoteHost} onChange={set("remoteHost")} placeholder="127.0.0.1" mono />
               </Field>
@@ -240,7 +240,7 @@ export function TunnelsPane({ api, connectionId, active = true }) {
             </div>
  )}
           {kind === "remote" && (
-            <div className="hb-grid hb-grid--2">
+            <div className="sp-grid sp-grid--2">
               <Field label={t("本机目标主机")}>
                 <TextInput value={form.targetHost} onChange={set("targetHost")} mono />
               </Field>
@@ -250,7 +250,7 @@ export function TunnelsPane({ api, connectionId, active = true }) {
             </div>
  )}
           {isDynamic && (
-            <div className="hb-notice">
+            <div className="sp-notice">
               <Icon name="info-outline" size={14} />
               <span>{t("客户端连到绑定地址后自行选择目标，流量都从这台服务器出去；需要固定端口时把绑定端口填上一个非 0 值。")}</span>
             </div>

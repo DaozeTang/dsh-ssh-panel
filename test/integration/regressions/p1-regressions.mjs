@@ -6,7 +6,7 @@ import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { SessionLogStore } from "../../../src/host/terminal/session-log.js";
 import { createAuthTracker } from "../../../src/host/ssh/auth.js";
 import { registerTunnelTools } from "../../../src/host/tools/tunnel.js";
@@ -14,7 +14,7 @@ import { resolvePaneTerminal } from "../../../src/client/state/session-terminals
 
 /** Prototype stub: never runs the constructor, so tests wire what they use. */
 function makeService(extra = {}) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = { maxBufferBytes: 65536, maxCommandOutputBytes: 65536 };
   service.connections = new Map();
   service.sessions = new Map();

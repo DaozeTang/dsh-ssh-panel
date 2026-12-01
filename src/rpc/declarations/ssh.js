@@ -1,4 +1,4 @@
-// ssh wire types for the harbor service.
+// ssh wire types for the ssh-panel service.
 //
 // Split out of typert.js: one file per RPC domain so a new method's request
 // and result types land next to the schemas that define them.

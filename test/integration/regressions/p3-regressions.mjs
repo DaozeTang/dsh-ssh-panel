@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { BATCH_TASK_TTL_MS } from "../../../src/host/service/batch.js";
 import { registerTunnelTools } from "../../../src/host/tools/tunnel.js";
 import { registerSshSessionTools } from "../../../src/host/tools/ssh-session.js";
@@ -13,7 +13,7 @@ import { stripCliOutput } from "../../../src/host/exec/network-cli.js";
 import { buildCwdAwareCommand, extractExecCwd } from "../../../src/host/exec/cwd.js";
 
 function makeService() {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = { maxCommandOutputBytes: 4096 };
   service.batchTasks = new Map();
   return service;

@@ -7,7 +7,7 @@
  * a plugin after an update, the service class is replaced but the cached
  * manifest is not: every endpoint that existed before keeps working from the
  * stale manifest, while a newly added method is unknown to the Gateway and the
- * browser's POST /api/harbor/<method> answers HTTP 404.
+ * browser's POST /api/ssh-panel/<method> answers HTTP 404.
  *
  * The Gateway also has a documented source-mode fallback: a public instance
  * method marked by the Typert `Remote` decorator is claimed and dispatched even

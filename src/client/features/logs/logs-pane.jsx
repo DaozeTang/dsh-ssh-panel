@@ -23,8 +23,8 @@ const PAGE_BYTES = 48 * 1024;
 /** Search hits reuse the body's line colouring so a match looks like its context. */
 function hitClass(line) {
   const kind = classifyLogLine(line);
-  if (kind === "error") return "hb-log-line--error";
-  if (kind === "warning") return "hb-log-line--warn";
+  if (kind === "error") return "sp-log-line--error";
+  if (kind === "warning") return "sp-log-line--warn";
   return undefined;
 }
 
@@ -132,7 +132,7 @@ export function LogsPane({ api }) {
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `harbor-session-${where}-${selected.sessionId}.log`;
+      anchor.download = `ssh-panel-session-${where}-${selected.sessionId}.log`;
       anchor.rel = "noopener";
       document.body.appendChild(anchor);
       anchor.click();
@@ -245,15 +245,15 @@ export function LogsPane({ api }) {
   const selectionActive = selection.size > 0;
 
   return (
-    <div ref={rootRef} className="hb-pane hb-pad" style={{ gap: 12 }}>
-      <div className="hb-pane__head">
-        <div className="hb-pane__heading">
-          <div className="hb-title">{t("会话日志")}</div>
-          <div className="hb-quiet">
+    <div ref={rootRef} className="sp-pane sp-pad" style={{ gap: 12 }}>
+      <div className="sp-pane__head">
+        <div className="sp-pane__heading">
+          <div className="sp-title">{t("会话日志")}</div>
+          <div className="sp-quiet">
             {enabled ? t("只保存在本机，按会话分文件；查看时按块读取，不会整段载入。") : t("宿主未启用会话日志记录。")}
           </div>
         </div>
-        <div className="hb-pane__actions">
+        <div className="sp-pane__actions">
           {(logs?.length ?? 0) > 0 && (
             <Checkbox
               checked={allSelected}
@@ -276,14 +276,14 @@ export function LogsPane({ api }) {
       {error !== null && <ErrorNote>{error}</ErrorNote>}
 
       {logs === null ? (
-        <div className="hb-inline hb-quiet" style={{ padding: 12 }}><span className="hb-spinner" />{t("加载中…")}</div>
+        <div className="sp-inline sp-quiet" style={{ padding: 12 }}><span className="sp-spinner" />{t("加载中…")}</div>
       ) : logs.length === 0 ? (
         <EmptyState icon="archive-outline" title={t("还没有会话日志")} text={t("用终端操作服务器后，记录会自动出现在这里。")} />
       ) : (
-        <div className="hb-body" style={{ gap: 12, minHeight: 0 }}>
+        <div className="sp-body" style={{ gap: 12, minHeight: 0 }}>
           {listVisible && (
             <div
-              className="hb-scroll hb-stack hb-stack--tight"
+              className="sp-scroll sp-stack sp-stack--tight"
               style={narrow || selected === null
                 ? { flex: 1, minHeight: 0, overflowY: "auto" }
                 : { width: 260, flex: "none", overflowY: "auto" }}
@@ -291,8 +291,8 @@ export function LogsPane({ api }) {
               {logs.map((log) => (
                 <div
                   key={log.sessionId}
-                  className={cx("hb-row hb-row--interactive", selected?.sessionId === log.sessionId && "hb-row--selected")}
-                  style={{ border: "1px solid var(--hb-border-faint)" }}
+                  className={cx("sp-row sp-row--interactive", selected?.sessionId === log.sessionId && "sp-row--selected")}
+                  style={{ border: "1px solid var(--sp-border-faint)" }}
                   role="button"
                   tabIndex={0}
                   onClick={() => void openLog(log)}
@@ -312,17 +312,17 @@ export function LogsPane({ api }) {
                       onChange={() => toggleSelect(log.sessionId)}
                     />
                   </span>
-                  <div className="hb-row__main">
-                    <div className="hb-row__title">
-                      <span className="hb-truncate">{log.name || log.profileName || log.host || log.sessionId}</span>
+                  <div className="sp-row__main">
+                    <div className="sp-row__title">
+                      <span className="sp-truncate">{log.name || log.profileName || log.host || log.sessionId}</span>
                     </div>
-                    <div className="hb-row__meta">
-                      <span className="hb-mono">{formatBytes(log.bytes)}</span>
+                    <div className="sp-row__meta">
+                      <span className="sp-mono">{formatBytes(log.bytes)}</span>
                       <span>·</span>
                       <span>{formatWhen(log.startedAt)}</span>
                     </div>
                   </div>
-                  <div className="hb-row__actions">
+                  <div className="sp-row__actions">
                     <IconButton icon="trash-outline" label={t("删除")} size="sm" danger onClick={(event) => { event.stopPropagation(); void forget(log); }} />
                   </div>
                 </div>
@@ -331,20 +331,20 @@ export function LogsPane({ api }) {
           )}
 
           {selected !== null && (
-            <div className="hb-pane" style={{ flex: 1, minWidth: 0, border: "1px solid var(--hb-border-faint)", borderRadius: 8 }}>
-              <div className="hb-inline" style={{ padding: "8px 10px", borderBottom: "1px solid var(--hb-border-faint)" }}>
+            <div className="sp-pane" style={{ flex: 1, minWidth: 0, border: "1px solid var(--sp-border-faint)", borderRadius: 8 }}>
+              <div className="sp-inline" style={{ padding: "8px 10px", borderBottom: "1px solid var(--sp-border-faint)" }}>
                 {narrow && (
                   <IconButton icon="chevron-left-outline" size="sm" label={t("返回日志列表")} onClick={closeDetail} />
                 )}
                 <Icon name="archive-outline" size={14} />
-                <span className="hb-strong hb-truncate">{selected.name || selected.host || selected.sessionId}</span>
+                <span className="sp-strong sp-truncate">{selected.name || selected.host || selected.sessionId}</span>
                 <Badge mono>{formatBytes(size)}</Badge>
-                <span className="hb-spacer" />
+                <span className="sp-spacer" />
                 <IconButton icon="download-outline" label={t("下载为文本")} size="sm" onClick={() => void download()} disabled={busy} />
                 <IconButton icon="close-outline" label={t("关闭日志")} size="sm" onClick={closeDetail} />
               </div>
 
-              <div className="hb-inline" style={{ padding: "6px 10px", borderBottom: "1px solid var(--hb-border-faint)" }}>
+              <div className="sp-inline" style={{ padding: "6px 10px", borderBottom: "1px solid var(--sp-border-faint)" }}>
                 <TextInput
                   size="sm"
                   value={query}
@@ -357,15 +357,15 @@ export function LogsPane({ api }) {
               </div>
 
               {hits !== null && (
-                <div className="hb-scroll" style={{ maxHeight: 140, overflow: "auto", padding: "6px 10px", borderBottom: "1px solid var(--hb-border-faint)" }}>
-                  <div className="hb-quiet">{t(`${hits.length} 处匹配`)}</div>
+                <div className="sp-scroll" style={{ maxHeight: 140, overflow: "auto", padding: "6px 10px", borderBottom: "1px solid var(--sp-border-faint)" }}>
+                  <div className="sp-quiet">{t(`${hits.length} 处匹配`)}</div>
                   {hits.slice(0, 40).map((hit, index) => (
                     <div
                       key={index}
-                      className={cx("hb-mono hb-truncate", hitClass(hit.line))}
+                      className={cx("sp-mono sp-truncate", hitClass(hit.line))}
                       title={t(`字节偏移 ${hit.offset}`)}
                     >
-                      <span className="hb-quiet hb-numeric">{index + 1}</span> {hit.line}
+                      <span className="sp-quiet sp-numeric">{index + 1}</span> {hit.line}
                     </div>
                   ))}
                 </div>
@@ -376,22 +376,22 @@ export function LogsPane({ api }) {
                   the footer and the shell clips it, leaving the tail unreachable. */}
               <div
                 ref={bodyRef}
-                className="hb-scroll hb-mono"
+                className="sp-scroll sp-mono"
                 style={{ flex: 1, minHeight: 0, overflow: "auto", padding: 10, whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.65 }}
               >
                 {segments.length === 0
-                  ? <span className="hb-quiet">{t("这条记录是空的。")}</span>
+                  ? <span className="sp-quiet">{t("这条记录是空的。")}</span>
                   : segments.map((segment, index) => (
-                      <span key={index} className={segment.kind === "error" ? "hb-log-line--error" : segment.kind === "warning" ? "hb-log-line--warn" : undefined}>
+                      <span key={index} className={segment.kind === "error" ? "sp-log-line--error" : segment.kind === "warning" ? "sp-log-line--warn" : undefined}>
                         {segment.text}
                       </span>
                     ))}
               </div>
 
               {!eof && (
-                <div className="hb-inline" style={{ padding: 8, borderTop: "1px solid var(--hb-border-faint)" }}>
-                  <span className="hb-quiet">{t(`已读取 ${formatBytes(nextOffset)} / ${formatBytes(size)}`)}</span>
-                  <span className="hb-spacer" />
+                <div className="sp-inline" style={{ padding: 8, borderTop: "1px solid var(--sp-border-faint)" }}>
+                  <span className="sp-quiet">{t(`已读取 ${formatBytes(nextOffset)} / ${formatBytes(size)}`)}</span>
+                  <span className="sp-spacer" />
                   <Button variant="secondary" size="sm" busy={busy} onClick={() => void openLog(selected, { offset: nextOffset, append: true })}>
                     {t("继续加载")}
                   </Button>

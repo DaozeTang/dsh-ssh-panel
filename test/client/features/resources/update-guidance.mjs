@@ -5,13 +5,13 @@ import { inspectInstallation, installationKind } from '../../../../src/client/fe
 test('classifies installation source without modifying it', () => {
   for (const source of ['link:/tmp/dev', 'file:../dev', '/tmp/dev', 'C:\\dev\\plugin']) assert.equal(installationKind({ source }), 'local');
   for (const source of ['github:owner/repo', 'git+https://example.com/repo', 'https://example.com/repo.tgz']) assert.equal(installationKind({ source }), 'git');
-  for (const source of ['dsh-harbor@0.4.3', '^0.4.3']) assert.equal(installationKind({ source }), 'registry');
+  for (const source of ['dsh-ssh-panel@0.4.3', '^0.4.3']) assert.equal(installationKind({ source }), 'registry');
   assert.equal(installationKind({ source: 'npm:other@1.0.0' }), 'unknown');
   assert.equal(installationKind(null), 'unknown');
 });
 
 test('reads the installed bundle and treats missing or inaccessible inventory as unknown', async () => {
-  assert.equal(await inspectInstallation({ listBundles: async () => [{ name: 'other', installed: true, source: 'link:/tmp/a' }, { name: 'dsh-harbor', installed: true, source: 'link:/tmp/project' }] }), 'local');
+  assert.equal(await inspectInstallation({ listBundles: async () => [{ name: 'other', installed: true, source: 'link:/tmp/a' }, { name: 'dsh-ssh-panel', installed: true, source: 'link:/tmp/project' }] }), 'local');
   assert.equal(await inspectInstallation({ listBundles: async () => { throw new Error('unavailable'); } }), 'unknown');
   assert.equal(await inspectInstallation({}), 'unknown');
 });

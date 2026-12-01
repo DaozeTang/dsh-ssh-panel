@@ -44,7 +44,7 @@ export function useDownloads({ api, connectionId, cwd, selected, favoritesStorag
 
   const fetchVerifiedDownload = async (query, task, signal) => {
     const id = globalThis.crypto?.randomUUID?.();
-    if (!id) return fetch(`/harbor/stream/file?${query}`, { signal });
+    if (!id) return fetch(`/ssh-panel/stream/file?${query}`, { signal });
     query.set("verificationId", id);
     const status = new URLSearchParams({ connectionId: query.get("connectionId"), id });
     const pollController = new AbortController();
@@ -54,7 +54,7 @@ export function useDownloads({ api, connectionId, cwd, selected, favoritesStorag
       if (pending) return;
       pending = true;
       try {
-        const response = await fetch(`/harbor/stream/verification?${status}`, { signal: pollController.signal });
+        const response = await fetch(`/ssh-panel/stream/verification?${status}`, { signal: pollController.signal });
         if (!response.ok) return;
         const verification = await response.json();
         if (!pollController.signal.aborted) updateTask(task, { verification });
@@ -65,7 +65,7 @@ export function useDownloads({ api, connectionId, cwd, selected, favoritesStorag
       }
     }, 400);
     try {
-      return await fetch(`/harbor/stream/file?${query}`, { signal });
+      return await fetch(`/ssh-panel/stream/file?${query}`, { signal });
     } finally {
       clearInterval(timer);
       pollController.abort();

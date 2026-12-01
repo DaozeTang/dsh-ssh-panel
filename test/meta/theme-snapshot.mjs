@@ -58,7 +58,7 @@ function walk(dir) {
     const text = readFileSync(path, "utf8");
     for (const match of text.matchAll(/var\(\s*(--[a-z0-9-]+)/gi)) {
       const name = match[1];
-      if (name.startsWith("--hb-") || name.startsWith("--dsh-harbor-")) continue;
+      if (name.startsWith("--sp-") || name.startsWith("--dsh-ssh-panel-")) continue;
       if (!used.has(name)) used.set(name, []);
       used.get(name).push(relative(root, path));
     }

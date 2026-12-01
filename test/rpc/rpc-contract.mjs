@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import HarborService from "../../src/index.js";
+import SshPanelService from "../../src/index.js";
 import { DESCRIPTORS } from "../../src/rpc/descriptors.js";
 import { TYPERT } from "../../src/rpc/typert.js";
 import { MEMBERS } from "../../src/rpc/typert.generated.js";
@@ -19,7 +19,7 @@ import { deriveMembers } from "../../src/rpc/typert-members.js";
 import { openSessionRequestSchema, sftpListResultSchema, sftpStatResultSchema } from "../../src/rpc/schemas.js";
 
 const ROOT = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
-const proto = HarborService.prototype;
+const proto = SshPanelService.prototype;
 const types = new Map(TYPERT.model.services[0].types.map((entry) => [entry.name, entry.declaration]));
 const descriptorByMethod = new Map(DESCRIPTORS.map((descriptor) => [descriptor.method, descriptor]));
 

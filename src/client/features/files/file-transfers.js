@@ -1,8 +1,8 @@
 /**
  * File-transfer registry, scoped to one connection.
  *
- * An upload or download has to outlive the pane that started it. HarborPanel
- * keys HarborFiles by connection id, so switching server tabs remounts the
+ * An upload or download has to outlive the pane that started it. SshPanel
+ * keys SshPanelFiles by connection id, so switching server tabs remounts the
  * pane and closing the last tab unmounts it; while the transfer list and its
  * AbortControllers lived in component state, that remount aborted every
  * running transfer — leaving a half-written file on the remote host and, for

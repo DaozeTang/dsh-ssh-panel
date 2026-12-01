@@ -74,7 +74,7 @@ let bannerSent = false;
 // real paging and highlight paths instead of a parallel mock contract.
 const SESSION_LOG_TEXT = [
   ...TERMINAL_BANNER,
-  "Mar 02 10:24:18 prod-web-01 systemd[1]: WARNING: unit harbor-agent.service entered failed state",
+  "Mar 02 10:24:18 prod-web-01 systemd[1]: WARNING: unit ssh-panel-agent.service entered failed state",
   "Mar 02 10:24:20 prod-web-01 sshd[123]: error: kex_exchange_identification: Connection closed by remote host",
   "Mar 02 10:24:21 prod-web-01 kernel: [ 9021.441] EXT4-fs (nvme0n1p2): re-mounted. Opts: errors=remount-ro",
   ""

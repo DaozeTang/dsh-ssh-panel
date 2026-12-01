@@ -8,7 +8,7 @@
  * signal. Retrying forever at the sampling cadence cannot succeed until the
  * host half is reloaded, so the pane slows down and explains what to do.
  *
- * @param {unknown} cause - value thrown by the Harbor client wrapper.
+ * @param {unknown} cause - value thrown by the SSH panel client wrapper.
  * @returns {boolean} whether the host is missing the endpoint entirely.
  */
 export function hostMethodMissing(cause) {

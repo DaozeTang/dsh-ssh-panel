@@ -41,7 +41,7 @@ export const withAgentActions = (Base) => class extends Base {
    * This is the single visibility contract every agent tool goes through:
    * bind the connection to the calling conversation, stamp activity, mint a
    * reveal token for that conversation (once — the browser focuses/opens the
-   * Harbor tab), and optionally open this conversation's terminal so exec
+   * SSH panel tab), and optionally open this conversation's terminal so exec
    * output has a surface to mirror into.
    *
    * @param {{connectionId?: string, ownerSessionId?: string|null, kind?: string, ensureTerminal?: boolean}} request
@@ -72,7 +72,7 @@ export const withAgentActions = (Base) => class extends Base {
     }
     const value = { connectionId: id };
     if (terminal !== null && terminal.ok) {
-      // This is Harbor's panel PTY id, not a persistent-terminal registry id:
+      // This is the SSH panel's panel PTY id, not a persistent-terminal registry id:
       // the registry id is minted by terminal_open, which reuses this PTY.
       if (terminal.value?.sessionId !== undefined) value.panelTerminalId = terminal.value.sessionId;
       if (terminal.value?.reused !== undefined) value.panelTerminalReused = terminal.value.reused;

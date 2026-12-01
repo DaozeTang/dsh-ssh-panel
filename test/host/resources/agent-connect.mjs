@@ -4,7 +4,7 @@
 // instead of a bare `connection "dev" does not exist`.
 import assert from "node:assert/strict";
 import { validateJsonSchemaValue } from "@deepseek-ai/dsh-tools";
-import HarborService, { loadSettingsRecord, normalizeDefaultUsername } from "../../../src/index.js";
+import SshPanelService, { loadSettingsRecord, normalizeDefaultUsername } from "../../../src/index.js";
 import { registerSshSessionTools } from "../../../src/host/tools/ssh-session.js";
 import { resolveProfileRef, noConnectionGuidance, formatSavedResources, AUTO_CONNECT_DISABLED_MESSAGE } from "../../../src/host/resources/agent-connect.js";
 import { agentSettingsGetRequestSchema, agentSettingsSaveRequestSchema, agentSettingsResultSchema, listResultSchema } from "../../../src/rpc/schemas.js";
@@ -75,7 +75,7 @@ const PROFILES = [
 }
 
 function makeService({ profiles = PROFILES, connections = [], agentAutoConnect = false, settings = null } = {}) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.connections = new Map(connections);
   service.sessions = new Map();
   service.activeConnectionId = null;

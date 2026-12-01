@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolveSsh2Client, createSsh2Client } from "../../../src/host/ssh/client.js";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 
 function quietEnd(client) {
   try { client.end(); } catch {}
@@ -55,8 +55,8 @@ test("the installed ssh2 package resolves through require() at call time", () =>
   quietEnd(client);
 });
 
-test("HarborService.newClient goes through the runtime resolver", () => {
-  const service = Object.create(HarborService.prototype);
+test("SshPanelService.newClient goes through the runtime resolver", () => {
+  const service = Object.create(SshPanelService.prototype);
   const client = service.newClient();
   assert.equal(client.constructor.name, "Client");
   quietEnd(client);
@@ -70,14 +70,14 @@ test("the host entry never captures Client from a static ssh2 import", () => {
   const resolver = readFileSync(new URL("../../../src/host/ssh/client.js", import.meta.url), "utf8");
   assert.match(resolver, /createRequire\(import\.meta\.url\)/);
   assert.match(resolver, /load\("ssh2"\)/);
-  assert.match(resolver, /load = requireFromHarbor/);
+  assert.match(resolver, /load = requireFromSshPanel/);
 });
 test("a dependency captured mid-evaluation reproduces the field error, and the resolver recovers", () => {
   // ssh2 is CommonJS. This fixture replaces module.exports after evaluation,
   // which is what a capture taken mid-reload sees. A binding captured at
   // module load stays on the empty object (the reported TypeError); resolving
   // per call reads the finished exports and works.
-  const root = mkdtempSync(join(tmpdir(), "harbor-ssh2-capture-"));
+  const root = mkdtempSync(join(tmpdir(), "ssh-panel2-capture-"));
   try {
     const packageDir = join(root, "node_modules", "ssh2");
     mkdirSync(packageDir, { recursive: true });

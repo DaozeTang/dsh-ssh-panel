@@ -14,11 +14,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HarborApi } from "../../src/client/core/api.js";
+import { SshPanelApi } from "../../src/client/core/api.js";
 import { createMockApi } from "../../preview/mock-api.js";
 
 test("every preview stub names a method the client API really serves", () => {
-  const served = new Set(Object.getOwnPropertyNames(HarborApi.prototype));
+  const served = new Set(Object.getOwnPropertyNames(SshPanelApi.prototype));
   const stubs = Object.keys(createMockApi());
   assert.ok(stubs.length > 20, `expected the preview to stub real screens, saw ${stubs.length} stubs`);
   const unknown = stubs.filter((name) => !served.has(name));

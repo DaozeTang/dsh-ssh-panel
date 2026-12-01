@@ -17,9 +17,9 @@ export function UploadConflictDialog({ conflict, applyAll, onApplyAllChange }) {
       title={t("上传遇到同名项")}
       closeOnScrim={false}
       footer={conflict === null ? undefined : (
-        <div className="hb-files__foot">
+        <div className="sp-files__foot">
           <Button variant="ghost" onClick={() => conflict.cancel()}>{t("取消上传")}</Button>
-          <span className="hb-spacer" />
+          <span className="sp-spacer" />
           <Button variant="secondary" onClick={() => conflict.choose("skip", applyAll)}>{t("跳过")}</Button>
           <Button variant="primary" onClick={() => conflict.choose("rename", applyAll)}>{t("保留两份")}</Button>
           {conflict.canOverwrite && (
@@ -29,8 +29,8 @@ export function UploadConflictDialog({ conflict, applyAll, onApplyAllChange }) {
       )}
     >
       {conflict !== null && (
-        <div className="hb-files__conflict">
-          <code className="hb-files__conflictpath">{conflict.path}</code>
+        <div className="sp-files__conflict">
+          <code className="sp-files__conflictpath">{conflict.path}</code>
           {conflict.moreFiles === true && (
             <Checkbox checked={applyAll} onChange={onApplyAllChange} label={t("对剩余同名项应用此选择")} />
           )}

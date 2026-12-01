@@ -11,7 +11,7 @@ import { Client } from "ssh2";
 import { startTestSshd } from "../../support/start-test-sshd.mjs";
 import { uploadPipeline } from "../../../src/host/files/sftp-pipeline.js";
 import { saveEditorFile } from "../../../src/host/files/sftp-editor-save.js";
-const { default: HarborService } = await import(process.env.DSH_TEST_BUILT_HOST ? "../../../lib/index.js" : "../../../src/index.js");
+const { default: SshPanelService } = await import(process.env.DSH_TEST_BUILT_HOST ? "../../../lib/index.js" : "../../../src/index.js");
 import { TransferTasks } from "../../../src/host/files/transfer-tasks.js";
 
 const root = mkdtempSync(join(tmpdir(), "dsh-sshd-sftp-test-"));
@@ -40,7 +40,7 @@ try {
   await uploadPipeline(sftp, input, "/pipeline-upload.bin");
   assert.deepEqual(await call(sftp, "readFile", "/pipeline-upload.bin"), payload);
   await call(sftp, "unlink", "/pipeline-upload.bin");
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.transferTasks = new TransferTasks();
   const connection = { id: "local-ssh", dead: false, client, sessions: new Set(["terminal"]) };
   service.resolveConnection = () => ({ ok: true, connection });
@@ -63,7 +63,7 @@ try {
   const web = createServer((req, res) => service.handleStreamRoute(req, res));
   await new Promise((resolve) => web.listen(0, "127.0.0.1", resolve));
   try {
-    const endpoint = `http://127.0.0.1:${web.address().port}/harbor/stream/file?connectionId=local-ssh&path=%2Fpipeline-source.bin&verify=sha256`;
+    const endpoint = `http://127.0.0.1:${web.address().port}/ssh-panel/stream/file?connectionId=local-ssh&path=%2Fpipeline-source.bin&verify=sha256`;
     const response = await fetch(endpoint);
     assert.equal(response.status, 200);
     assert.equal(Number(response.headers.get("content-length")), payload.length);
@@ -80,7 +80,7 @@ try {
     const finished = await fetch(`${endpoint}&offset=${payload.length}&expectedSha256=${digest(payload)}`);
     assert.equal(finished.status, 200);
     assert.equal((await finished.arrayBuffer()).byteLength, 0);
-    const uploadUrl = `http://127.0.0.1:${web.address().port}/harbor/stream/file?connectionId=local-ssh&path=%2Fbrowser-upload.bin&overwrite=false`;
+    const uploadUrl = `http://127.0.0.1:${web.address().port}/ssh-panel/stream/file?connectionId=local-ssh&path=%2Fbrowser-upload.bin&overwrite=false`;
     const put = (body) => fetch(uploadUrl, { method: "PUT", body });
     const firstUpload = await put(payload);
     assert.equal(firstUpload.status, 200, JSON.stringify(await firstUpload.json()));

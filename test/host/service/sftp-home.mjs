@@ -9,10 +9,10 @@
  * start instead.
  */
 import assert from "node:assert/strict";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 
 function serviceWith(realpath) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.resolveConnection = () => ({ ok: true, connection: { id: "c1" } });
   service.requireSftp = async () => ({
     ok: true,
@@ -62,7 +62,7 @@ for (const [answer, why] of [
 
 // ── a dead subsystem keeps its own code, so the client can downgrade to SCP
 {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.resolveConnection = () => ({ ok: true, connection: { id: "c1" } });
   service.requireSftp = async () => ({ ok: false, error: { code: "sftp-failed", message: "could not open SFTP subsystem" } });
   const result = await service.sftpHome({ connectionId: "c1" });
@@ -72,7 +72,7 @@ for (const [answer, why] of [
 
 // ── a vanished connection is reported, not turned into a home ──────────────
 {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.resolveConnection = () => ({ ok: false, error: { code: "connection-lost", message: "gone" } });
   const result = await service.sftpHome({ connectionId: "c1" });
   assert.equal(result.ok, false);

@@ -9,10 +9,10 @@
  *    binding cannot be the only record of the takeover.
  */
 import assert from "node:assert/strict";
-import HarborService from "../../src/index.js";
+import SshPanelService from "../../src/index.js";
 
 function makeService(sessionId, reused) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = {};
   service.connections = new Map();
   service.sessions = new Map([[sessionId, { id: sessionId, exited: null }]]);
@@ -46,7 +46,7 @@ function makeService(sessionId, reused) {
 
 // ── a panel keystroke owns a raw PTY before any registry binding exists ─────
 {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   const writes = [];
   const session = {
     id: "pty-raw",
@@ -66,7 +66,7 @@ function makeService(sessionId, reused) {
 
 // ── an anonymous PTY typed into by the person is not adopted ────────────────
 {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   const user = { id: "pty-user", connectionId: "c1", ownerSessionId: null, userOwned: true, exited: null };
   const idle = { id: "pty-idle", connectionId: "c1", ownerSessionId: null, exited: null };
   service.sessions = new Map([[user.id, user], [idle.id, idle]]);

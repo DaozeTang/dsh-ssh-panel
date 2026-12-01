@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { remoteMethods } from "@deepseek-ai/dsh-typert-protocol";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { renderStatusText } from "../../../src/host/tools/status.js";
 
 /**
@@ -66,7 +66,7 @@ function fakeClient(source, options = {}) {
 }
 
 function serviceWith(client, connectionPatch = {}) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = { maxCommandOutputBytes: 64 * 1024 };
   service.agentAutoConnect = false;
   service.connections = new Map([["c1", {
@@ -288,12 +288,12 @@ function fakeClock() {
 
 // ── a live plugin reload keeps the new endpoint claimable ───────────────────
 {
-  const markers = remoteMethods(Object.create(HarborService.prototype));
+  const markers = remoteMethods(Object.create(SshPanelService.prototype));
   assert.ok(
     markers.some((marker) => marker.method === "systemStats"),
     "systemStats carries a source-mode Remote marker for the Gateway's stale-manifest fallback"
   );
-  const source = Function.prototype.toString.call(HarborService.prototype.systemStats);
+  const source = Function.prototype.toString.call(SshPanelService.prototype.systemStats);
   const header = source.slice(0, source.indexOf("{"));
   assert.match(header, /^async systemStats\(request\)\s*$/, "the marked method keeps a plain parameter list");
   assert.doesNotMatch(header, /[=[\]{}]/, "DSH's source-mode parser rejects defaults, destructuring and rest parameters");

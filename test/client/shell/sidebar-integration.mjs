@@ -9,27 +9,27 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const entry = await readFile(new URL("../../../src/client/index.jsx", import.meta.url), "utf8");
-const panel = await readFile(new URL("../../../src/client/shell/HarborPanel.jsx", import.meta.url), "utf8");
-const body = await readFile(new URL("../../../src/client/shell/HarborSidebarBody.jsx", import.meta.url), "utf8");
+const panel = await readFile(new URL("../../../src/client/shell/SshPanel.jsx", import.meta.url), "utf8");
+const body = await readFile(new URL("../../../src/client/shell/SshPanelSidebarBody.jsx", import.meta.url), "utf8");
 const pool = await readFile(new URL("../../../src/client/features/terminal/terminal-pool.js", import.meta.url), "utf8");
 const xterm = await readFile(new URL("../../../src/client/features/terminal/xterm-view.jsx", import.meta.url), "utf8");
 
 // ── the Sidebar body is a thin host: shared workspace, no own chrome ──
-assert.match(body, /<HarborPanel[\s\S]{0,80}api=\{api\}/, "the Sidebar body renders the shared workspace");
+assert.match(body, /<SshPanel[\s\S]{0,80}api=\{api\}/, "the Sidebar body renders the shared workspace");
 assert.doesNotMatch(body, /position: "fixed"|onPointerDown/, "the Sidebar body adds no floating-panel chrome");
 
 // ── two-stage registration, exactly the public path ──
 assert.match(entry, /sidebarRightTabs\.register\(\{/, "stage one: the tab type registers into ctx.sidebarRightTabs");
 assert.match(entry, /slots\.inject\("sidebar\.right\.pane\.tab"/, "stage two: the body waits for the keyed Sidebar seat");
-assert.match(entry, /key: HARBOR_TAB_ID/, "the body registers under the type definition's id");
-assert.match(entry, /kind: HARBOR_TAB_KIND/, "the type declares its kind");
+assert.match(entry, /key: SSH_PANEL_TAB_ID/, "the body registers under the type definition's id");
+assert.match(entry, /kind: SSH_PANEL_TAB_KIND/, "the type declares its kind");
 assert.doesNotMatch(entry, /patterns:\s*\[/, "a page type opened by openTab declares no address patterns");
-assert.match(entry, /openTab\(HARBOR_TAB_KIND\)/, "the SSH button opens/focuses the tab by kind");
+assert.match(entry, /openTab\(SSH_PANEL_TAB_KIND\)/, "the SSH button opens/focuses the tab by kind");
 
 // ── settings navigation: resources are not hidden behind Plugins ──
 assert.match(entry, /slots\.inject\("settings\.section"/, "SSH resources register as a first-class Settings section");
 assert.match(entry, /name: "settings\.section"/, "the registration targets the official Settings-section slot");
-assert.match(entry, /id: "harbor-resources"/, "the Settings section keeps a stable identity");
+assert.match(entry, /id: "ssh-panel-resources"/, "the Settings section keeps a stable identity");
 assert.match(entry, /registerSettingsNavIcon\(/, "the Settings menu registers its icon through the compatibility lifecycle");
 assert.doesNotMatch(entry, /settings\.plugins\.tab/, "resources no longer appear as a Plugins sub-tab");
 
@@ -57,25 +57,25 @@ assert.doesNotMatch(entry, /ctx\.get\("sidebarRightTabs"\)/,
 // A plugin-root poll has no session id and openTab() targets whatever chat is
 // on screen. The watcher lives in the session header and uses openTabIn().
 assert.match(entry, /AgentRevealWatcher/, "the session reveal watcher is imported");
-assert.match(entry, /id: "harbor-agent-reveal"/, "the watcher registers as a header action");
-assert.match(entry, /openTabIn\(sessionId, HARBOR_TAB_KIND\)/, "reveals open the tab in their own conversation");
+assert.match(entry, /id: "ssh-panel-agent-reveal"/, "the watcher registers as a header action");
+assert.match(entry, /openTabIn\(sessionId, SSH_PANEL_TAB_KIND\)/, "reveals open the tab in their own conversation");
 assert.match(entry, /inject: \(sessionId\) => \(\{\s*api,\s*sessionId/s, "the watcher receives the session id");
 assert.doesNotMatch(entry, /startAgentConnectionPoll\(/, "the plugin root no longer owns a session-less poll");
 for (const src of [entry, panel, body]) {
-  assert.doesNotMatch(src, /SshDrawer|shell\.overlay|applyLegacyRegistrations|harborUiSetOpen\b/,
+  assert.doesNotMatch(src, /SshDrawer|shell\.overlay|applyLegacyRegistrations|sshPanelUiSetOpen\b/,
     "no legacy drawer component, slot, registration or visibility toggle remains");
 }
 
 // ── the workspace carries no outer geometry of its own ──
 // The workbench fills whatever box the Sidebar gives it: no fixed position,
 // no side margins, no reserved chat-column space. Placement is the host's.
-assert.match(panel, /className="hb hb-shell"/, "the workspace root is the shell class");
+assert.match(panel, /className="hb sp-shell"/, "the workspace root is the shell class");
 assert.match(panel, /connectionStatusView\(connection, sessionId\)/, "the strip derives transport/terminal/agent state");
 assert.match(panel, /status\.agentActive \? "busy"/, "agent activity pulses the status dot");
-assert.match(panel, /className="hb-server__terminal"/, "terminal presence has its own indicator");
+assert.match(panel, /className="sp-server__terminal"/, "terminal presence has its own indicator");
 assert.doesNotMatch(panel, /position: "fixed"|width: \d|top: \d|right: \d/,
   "the workspace root is position-less; the Sidebar owns placement (dialog modals may be viewport-fixed)");
-assert.doesNotMatch(panel, /margin-right|--dsh-harbor-panel-space|data-dsh-harbor-panel-open/,
+assert.doesNotMatch(panel, /margin-right|--dsh-ssh-panel-panel-space|data-dsh-ssh-panel-panel-open/,
   "no chat-column reservation inside the workspace: the official Sidebar manages the column");
 
 // ── connection lifetime is independent of view mounts ──

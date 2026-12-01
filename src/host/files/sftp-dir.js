@@ -1,5 +1,5 @@
 /**
- * Directory transfer scheduling for dsh-harbor SFTP batch upload/download.
+ * Directory transfer scheduling for dsh-ssh-panel SFTP batch upload/download.
  *
  * The unit of work is a `{ path, size, run }` task descriptor; this module
  * owns nothing but the scheduling policy:

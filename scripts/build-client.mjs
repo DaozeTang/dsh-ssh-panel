@@ -33,7 +33,7 @@ await build({
   sourcemap: false,
   loader: { ".css": "text" },
   define: {
-    __DSH_HARBOR_VERSION__: JSON.stringify(manifest.version),
+    __DSH_SSH_PANEL_VERSION__: JSON.stringify(manifest.version),
     __DSH_HIGHLIGHT_WORKER_SOURCE__: JSON.stringify(worker.outputFiles[0].text)
   },
   external: ["react", "react/*", "react-dom", "react-dom/*", "@deepseek-ai/*"],
@@ -46,7 +46,7 @@ const indented = raw.split("\n").map((line) => {
   return normalized ? "\t\t" + normalized : "";
 }).join("\n");
 const wrapped =
-  "window.__ModuleLoader__.load({\n\tid: \"dsh-harbor\",\n\tfactory: (require) => {\n\t\tvar module = { exports: {} };\n\t\tvar exports = module.exports;\n" +
+  "window.__ModuleLoader__.load({\n\tid: \"dsh-ssh-panel\",\n\tfactory: (require) => {\n\t\tvar module = { exports: {} };\n\t\tvar exports = module.exports;\n" +
   indented +
   "\n\t\treturn module.exports;\n\t}\n});\n";
 writeFileSync(clientOut, wrapped, "utf8");

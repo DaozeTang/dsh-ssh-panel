@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Harbor",
-    "description": "Drive remote servers from the conversation: interactive terminal, remote files, port forwarding, snippets and session logs."
+    "title": "SSH panel",
+    "description": "Drive remote servers from the conversation: an interactive terminal shared with the agent, SFTP files, port forwarding, host status and session logs."
   }
 }

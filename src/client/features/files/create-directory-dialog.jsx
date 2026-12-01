@@ -23,9 +23,9 @@ export function CreateDirectoryDialog({ open, path, busy, name, onNameChange, on
         </Fragment>
       }
     >
-      <Field label={t("名称")} htmlFor="harbor-files-new-directory">
+      <Field label={t("名称")} htmlFor="ssh-panel-files-new-directory">
         <TextInput
-          id="harbor-files-new-directory"
+          id="ssh-panel-files-new-directory"
           data-modal-autofocus=""
           value={name}
           onChange={(event) => onNameChange(event.target.value)}

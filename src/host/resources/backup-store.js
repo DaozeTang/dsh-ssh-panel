@@ -32,7 +32,7 @@ const savedSchema = z.object({
 
 function refs(id, shared = false, jump) {
   const stem = id.replaceAll("-", "").toUpperCase();
-  const prefix = `DSH_HARBOR_${shared ? "SHARED_" : ""}${stem}${jump === undefined ? "" : `_JUMP_${jump}`}`;
+  const prefix = `DSH_SSH_PANEL_${shared ? "SHARED_" : ""}${stem}${jump === undefined ? "" : `_JUMP_${jump}`}`;
   return { password: `${prefix}_PASSWORD`, privateKey: `${prefix}_PRIVATE_KEY`, passphrase: `${prefix}_PASSPHRASE` };
 }
 

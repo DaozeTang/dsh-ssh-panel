@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
-import HarborService from "../../../../src/index.js";
+import SshPanelService from "../../../../src/index.js";
 import { inspectPrivateKeyText, scanOpenSshConfig } from "../../../../src/host/resources/openssh-import.js";
 import { profileCredentialRefs } from "../../../../src/host/service/models.js";
 import { openSshImportRequestSchema, openSshImportResultSchema } from "../../../../src/rpc/schemas.js";
@@ -108,7 +108,7 @@ function makeService() {
   const store = new Map();
   // Inherit the real prototype so profileSave (called by openSshImport) can
   // resolve profilePublic and the rest of the save path.
-  const service = Object.assign(Object.create(HarborService.prototype), {
+  const service = Object.assign(Object.create(SshPanelService.prototype), {
     profiles,
     store,
     requireProfileTable: () => ({
@@ -150,7 +150,7 @@ test("OpenSSH import stores each IdentityFile key automatically", async (t) => {
 
   const service = makeService();
   const call = async (input) => openSshImportResultSchema.parse(
-    await HarborService.prototype.openSshImport.call(service, openSshImportRequestSchema.parse(input))
+    await SshPanelService.prototype.openSshImport.call(service, openSshImportRequestSchema.parse(input))
   );
 
   const { value: { preview } } = await call({});
@@ -206,7 +206,7 @@ test("an unavailable credential service leaves the profile but reports the key",
   // this case exercises.
   service.ctx = { credentials: { describe: async () => ({ configured: false }) } };
   const call = async (input) => openSshImportResultSchema.parse(
-    await HarborService.prototype.openSshImport.call(service, openSshImportRequestSchema.parse(input))
+    await SshPanelService.prototype.openSshImport.call(service, openSshImportRequestSchema.parse(input))
   );
   const { value: { preview } } = await call({});
   const imported = (await call({ selection: { fingerprint: preview.fingerprint, groupId: null, names: ["one"] } })).value.imported;
@@ -216,7 +216,7 @@ test("an unavailable credential service leaves the profile but reports the key",
 });
 
 test("key file pickers do not filter by extension", async () => {
-  // The ResourceEditor and SharedCredentialEditor moved out of HarborResources,
+  // The ResourceEditor and SharedCredentialEditor moved out of SshPanelResources,
   // so assert over every component in the feature directory (fixed sorted
   // order) instead of one file.
   const resourcesDir = new URL("../../../../src/client/features/resources/", import.meta.url);

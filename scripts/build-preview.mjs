@@ -57,7 +57,7 @@ for (const entry of ["gallery", "workspace", "settings"]) {
     jsx: "transform",
     define: {
       "process.env.NODE_ENV": '"production"',
-      __DSH_HARBOR_VERSION__: JSON.stringify(JSON.parse(readFileSync(resolve(rootDir, "package.json"), "utf8")).version)
+      __DSH_SSH_PANEL_VERSION__: JSON.stringify(JSON.parse(readFileSync(resolve(rootDir, "package.json"), "utf8")).version)
     },
     logLevel: "info"
   });
@@ -68,7 +68,7 @@ const page = (theme, entry) => `<!doctype html>
 <html lang="zh-CN" data-theme="${theme}" data-platform="${platform}">
 <head>
 <meta charset="utf-8">
-<title>Harbor · ${theme}</title>
+<title>SSH panel · ${theme}</title>
 <style>${tokenCSS}</style>
 <style>
   html { background: #fff; }
@@ -85,7 +85,7 @@ const page = (theme, entry) => `<!doctype html>
      header, no fixed frame height, no padding fade at the bottom. */
   html.cap [data-preview-frame] { height: 100vh !important; border: 0 !important; border-radius: 0 !important; }
   html.cap #root > .hb > section.hb { padding: 0 !important; gap: 0 !important; }
-  html.cap .hb-page { padding-bottom: 0; }
+  html.cap .sp-page { padding-bottom: 0; }
   #root { max-width: 900px; margin: 0 auto; }
 </style>
 </head>
@@ -106,7 +106,7 @@ writeFileSync(resolve(outDir, "workspace-dark.html"), page("dark", "workspace"))
 writeFileSync(resolve(outDir, "settings-light.html"), page("light", "settings"));
 writeFileSync(resolve(outDir, "settings-dark.html"), page("dark", "settings"));
 writeFileSync(resolve(outDir, "index.html"), `<!doctype html>
-<html><head><meta charset="utf-8"><title>Harbor preview</title>
+<html><head><meta charset="utf-8"><title>SSH panel preview</title>
 <style>html,body{margin:0;height:100%;background:#8a8f98}iframe{border:0;width:50%;height:100vh;display:block}main{display:flex;height:100%}</style>
 </head><body><main><iframe src="./light.html"></iframe><iframe src="./dark.html"></iframe></main></body></html>`);
 

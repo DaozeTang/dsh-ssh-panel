@@ -11,7 +11,7 @@
  */
 import assert from "node:assert/strict";
 import { assessShellCommand, normalizePolicy, ALL_CATEGORY_KEYS } from "../../../src/host/policy/safety.js";
-import HarborService, { loadSettingsRecord } from "../../../src/index.js";
+import SshPanelService, { loadSettingsRecord } from "../../../src/index.js";
 import { assessTerminalSend, registerSshSessionTools } from "../../../src/host/tools/ssh-session.js";
 import { registerBatchTools } from "../../../src/host/tools/batch.js";
 
@@ -96,7 +96,7 @@ assert.deepEqual(normalizePolicy({ mode: "allowAll", allow: ["reboot-shutdown"] 
 
 // ── B. service layer ────────────────────────────────────────────────────────
 
-const service = Object.create(HarborService.prototype);
+const service = Object.create(SshPanelService.prototype);
 service.config = { maxCommandOutputBytes: 128 };
 service.batchTasks = new Map();
 service.connections = new Map();
@@ -361,7 +361,7 @@ const conn = { profileId: "profile-1" };
 // another tier and flipping back used to come back empty — and the next save
 // then overwrote the stored list with that empty one.
 {
-  const roundTrip = Object.create(HarborService.prototype);
+  const roundTrip = Object.create(SshPanelService.prototype);
   const rows = new Map();
   roundTrip.settingsTable = { get: (id) => rows.get(id), put: (id, value) => { rows.set(id, value); } };
   roundTrip.execPolicy = "standard";
@@ -402,7 +402,7 @@ const conn = { profileId: "profile-1" };
 // reuses the same connection record, so the reset has to happen on transport
 // loss or the promise is false while the gate stays open.
 {
-  const service2 = Object.create(HarborService.prototype);
+  const service2 = Object.create(SshPanelService.prototype);
   service2.connections = new Map();
   service2.sessions = new Map();
   service2.exitedSessions = new Map();
@@ -427,7 +427,7 @@ const conn = { profileId: "profile-1" };
 }
 
 {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   const rows = new Map();
   service.settingsTable = { get: (key) => rows.get(key), put: async (key, value) => rows.set(key, value) };
   service.connections = new Map();

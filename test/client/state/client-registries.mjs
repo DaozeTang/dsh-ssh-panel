@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { beginFileTask, getFileTransfers, subscribeFileTransfers } from "../../../src/client/features/files/file-transfers.js";
-import { harborUiAnnounceAgentConnections, harborUiResetAgentAnnouncements } from "../../../src/client/state/store.js";
+import { sshPanelUiAnnounceAgentConnections, sshPanelUiResetAgentAnnouncements } from "../../../src/client/state/store.js";
 
 test("an empty transfer entry is forgotten when its last pane unmounts", () => {
   const connectionId = "p3-prune-empty";
@@ -28,7 +28,7 @@ test("an entry with transfer history survives the remount that shows it", () => 
 
 test("the agent-announcement memory is per connection, not a growing log", () => {
   const sessionId = "p3-conversation";
-  const announce = (revealId) => harborUiAnnounceAgentConnections(
+  const announce = (revealId) => sshPanelUiAnnounceAgentConnections(
     [{ connectionId: "p3-conn", agentRevealId: revealId }],
     { sessionId }
   ).length;
@@ -36,6 +36,6 @@ test("the agent-announcement memory is per connection, not a growing log", () =>
   assert.equal(announce("reveal-1"), 0, "the same reveal never opens a second one");
   assert.equal(announce("reveal-2"), 1, "a newer reveal on the same connection is a new event");
   assert.equal(announce("reveal-2"), 0, "and it is remembered in place");
-  harborUiResetAgentAnnouncements(sessionId);
+  sshPanelUiResetAgentAnnouncements(sessionId);
   assert.equal(announce("reveal-2"), 1, "a conversation that remounts re-checks the host");
 });

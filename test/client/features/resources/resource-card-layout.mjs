@@ -25,7 +25,7 @@ const source = (await Promise.all(
 const sheet = await readFile(new URL("../../../../src/client/features/resources/settings.css", import.meta.url), "utf8");
 
 // ── server rows ────────────────────────────────────────────────────────────
-const serverRow = source.match(/<Row\s+className="hb-settings-server"[\s\S]{0,2600}/)?.[0] ?? "";
+const serverRow = source.match(/<Row\s+className="sp-settings-server"[\s\S]{0,2600}/)?.[0] ?? "";
 assert.notEqual(serverRow, "", "server rows render through the kit's Row");
 assert.match(serverRow, /actions=\{/, "row actions are handed to the kit's action cluster");
 assert.match(serverRow, /<Menu open=\{menuOpen\}/, "overflow actions live in an anchored menu, not a button bar");
@@ -43,7 +43,7 @@ for (const title of sections) {
 }
 
 // ── presentation lives in CSS ─────────────────────────────────────────────
-assert.match(sheet, /\.hb\.hb-settings/, "the surface sheet scopes every rule under .hb");
+assert.match(sheet, /\.hb\.sp-settings/, "the surface sheet scopes every rule under .hb");
 assert.doesNotMatch(sheet, /#[0-9a-fA-F]{3,6}\b/, "the sheet uses tokens, never colour literals");
 assert.match(source, /installSurfaceStyles\(\s*"settings"/, "the sheet is installed through the shared helper");
 

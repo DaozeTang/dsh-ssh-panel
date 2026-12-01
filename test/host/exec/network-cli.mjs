@@ -3,7 +3,7 @@
 // routing, and the P0 guarantee that a stalled exec channel settles locally
 // instead of hanging the caller forever.
 import assert from "node:assert/strict";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { extractCliPrompt, promptReturned, cliPageRequested, stripCliOutput, sanitizeCliCommand, stripAnsiCodes } from "../../../src/host/exec/network-cli.js";
 import { IDENTITY_END, IDENTITY_MARKER } from "../../../src/host/exec/identity.js";
 
@@ -36,7 +36,7 @@ import { IDENTITY_END, IDENTITY_MARKER } from "../../../src/host/exec/identity.j
 
 // ── service stubs ───────────────────────────────────────────────────────────
 function makeService() {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = { maxBufferBytes: 65536, maxCommandOutputBytes: 65536 };
   service.connections = new Map();
   service.sessions = new Map();

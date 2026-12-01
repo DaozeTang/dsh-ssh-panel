@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { Readable } from "node:stream";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import HarborService from "../../src/index.js";
+import SshPanelService from "../../src/index.js";
 import { TransferTasks, transferConnectionIdentity } from "../../src/host/files/transfer-tasks.js";
 import { registerSftpTools } from "../../src/host/tools/sftp.js";
 import { sftpTransferListResultSchema, sftpTransferCancelResultSchema } from "../../src/rpc/schemas.js";
@@ -31,7 +31,7 @@ function fakeSftp() {
 }
 
 function setup(sftp, { journalPath = null, id = "c1", host = "example" } = {}) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.transferTasks = new TransferTasks({ journalPath });
   const connection = { id, host, port: 22, username: "operator", dead: false };
   service.connections = new Map([[id, connection]]);

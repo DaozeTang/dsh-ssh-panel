@@ -23,7 +23,7 @@ export function ResourceBackupDialog({ mode, api, onClose, onImported }) {
       if (mode === "export") {
         const { archive } = await api.resourceBackupExport(password);
         const url = URL.createObjectURL(new Blob([archive], { type: "application/json" }));
-        const link = document.createElement("a"); link.href = url; link.download = "harbor-resources-" + new Date().toISOString().slice(0, 10) + ".json";
+        const link = document.createElement("a"); link.href = url; link.download = "ssh-panel-resources-" + new Date().toISOString().slice(0, 10) + ".json";
         document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
         setSuccess(t("加密备份已生成，请妥善保存文件和口令。"));
       } else {
@@ -57,7 +57,7 @@ export function ResourceBackupDialog({ mode, api, onClose, onImported }) {
         </>
       }
     >
-      <div className="hb-stack">
+      <div className="sp-stack">
         <Notice icon="info-outline">{t("备份不包含全局 AI 策略或本机工作区绑定。")}</Notice>
         {mode === "import" && (
           <Field label={t("加密备份文件")}>
@@ -66,7 +66,7 @@ export function ResourceBackupDialog({ mode, api, onClose, onImported }) {
               accept=".json,application/json"
               disabled={busy || Boolean(success)}
               onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPreview(null); }}
-              className="hb-input hb-settings-file"
+              className="sp-input sp-settings-file"
             />
           </Field>
         )}
@@ -92,17 +92,17 @@ export function ResourceBackupDialog({ mode, api, onClose, onImported }) {
           </Field>
         )}
         {preview && !success && (
-          <div className="hb-stack hb-stack--tight" role="status">
+          <div className="sp-stack sp-stack--tight" role="status">
             <span>{t(`备份包含 ${preview.profiles} 台服务器、${preview.groups} 个分组和 ${preview.credentials} 个共享凭据。`)}</span>
             {preview.duplicates.length > 0 && (
-              <span className="hb-quiet">{t("以下服务器可能重复：")} {preview.duplicates.join(", ")}</span>
+              <span className="sp-quiet">{t("以下服务器可能重复：")} {preview.duplicates.join(", ")}</span>
             )}
             <Checkbox checked={skipDuplicates} disabled={busy} onChange={setSkipDuplicates} label={t("跳过重复服务器")} />
           </div>
         )}
-        {importResult?.skipped > 0 && <div className="hb-quiet">{t(`已跳过 ${importResult.skipped} 台重复服务器。`)}</div>}
+        {importResult?.skipped > 0 && <div className="sp-quiet">{t(`已跳过 ${importResult.skipped} 台重复服务器。`)}</div>}
         {importResult?.retained?.length > 0 && (
-          <div className="hb-quiet">{t("以下跳板无法确认与现有记录等同，已保留备份中的版本：")} {importResult.retained.join(", ")}</div>
+          <div className="sp-quiet">{t("以下跳板无法确认与现有记录等同，已保留备份中的版本：")} {importResult.retained.join(", ")}</div>
         )}
         {error !== "" && <ErrorNote>{error}</ErrorNote>}
         {success !== "" && <Notice icon="check-circle-fill">{success}</Notice>}

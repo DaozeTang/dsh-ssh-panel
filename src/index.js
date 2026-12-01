@@ -1,5 +1,5 @@
 /**
- * dsh-harbor host half: a Typert Remote service named harbor that manages
+ * dsh-ssh-panel host half: a Typert Remote service named ssh-panel that manages
  * ssh2 connections and PTY shell sessions, streaming output to the browser
  * through long-poll reads. Also registers agent tools (ssh_connect, ssh_exec,
  * ...) so the main conversation can drive the same sessions the panel shows.
@@ -15,7 +15,7 @@ import { fail } from "./rpc/envelope.js";
 import { noConnectionGuidance } from "./host/resources/agent-connect.js";
 import { posixLoginShell } from "./host/exec/cwd.js";
 import { t } from "./i18n/core.js";
-import { HarborServiceCore } from "./host/service/index.js";
+import { SshPanelServiceCore } from "./host/service/index.js";
 import { MAX_BUFFER_BYTES, MAX_COMMAND_OUTPUT_BYTES, MAX_SESSIONS, MAX_SESSIONS_PER_CONNECTION, OPERATOR_APPROVAL_TIMEOUT_MS, READ_TIMEOUT_MS, STREAM_HEARTBEAT_MS, TTY_PROBE_MS, TTY_PROBE_RETRY_DELAYS_MS } from "./host/service/constants.js";
 import { streamRouteDescriptor } from "./host/service/stream-routes.js";
 import { anonymousSessions, indexOwner, normalizeOwner, ownerKey, ownerSessionIds, pickOwnerSession, unindexOwner } from "./host/terminal/owner.js";
@@ -24,19 +24,19 @@ import { promptFromTerminalData } from "./host/service/text.js";
 import { extractOscCwd } from "./shared/terminal-text.js";
 import { markSourceRemote } from "./host/service/source-remote.js";
 import { createSsh2Client } from "./host/ssh/client.js";
-import { publishHarborService, retractHarborService } from "./host/runtime/service-hub.js";
+import { publishSshPanelService, retractSshPanelService } from "./host/runtime/service-hub.js";
 
 export { LEGACY_VRP_ALGORITHMS, isKexMismatchError } from "./host/service/constants.js";
 export { profileDomainSpec, credentialDomainSpec, knownHostDomainSpec, settingsDomainSpec, normalizeDefaultUsername, loadSettingsRecord } from "./host/service/models.js";
 export { normalizeTerminalEol } from "./host/service/text.js";
 
 /**
- * HarborService: one cordis service (and Typert Remote) that owns all SSH
+ * SshPanelService: one cordis service (and Typert Remote) that owns all SSH
  * connections and their PTY shell sessions for the web profile.
  */
-export default class HarborService extends HarborServiceCore {
+export default class SshPanelService extends SshPanelServiceCore {
   constructor(ctx, config = {}) {
-    super(ctx, "harbor");
+    super(ctx, "ssh-panel");
     this.config = {
       defaultReadTimeoutMs: READ_TIMEOUT_MS,
       maxBufferBytes: MAX_BUFFER_BYTES,
@@ -46,7 +46,7 @@ export default class HarborService extends HarborServiceCore {
       // the open path; a host without /proc simply never learns it.
       resolveTerminalTty: true,
       // Session recording is on by default; the directory defaults to
-      // ~/.dsh/harbor-logs and is resolved lazily on first use.
+      // ~/.dsh/ssh-panel-logs and is resolved lazily on first use.
       sessionLogEnabled: true,
       sessionLogDir: undefined,
       // A pending operator approval is withdrawn after this long; see
@@ -60,8 +60,8 @@ export default class HarborService extends HarborServiceCore {
     };
     // The SSH terminal backend is mounted inside the isolated Persistent
     // terminals group and reaches this instance through the shared hub.
-    publishHarborService(this);
-    ctx.effect(() => () => retractHarborService(this), "harbor: service hand-off");
+    publishSshPanelService(this);
+    ctx.effect(() => () => retractSshPanelService(this), "ssh-panel: service hand-off");
     // Tear down all connections when the plugin fiber unloads.
     ctx.effect(() => () => {
       for (const task of this.transferTasks.entries.values()) task.controller.abort(new Error("Plugin unloaded"));
@@ -88,7 +88,7 @@ export default class HarborService extends HarborServiceCore {
       // Release recorded-session write streams so the fiber can unload and a
       // re-apply does not inherit half-closed file handles.
       void this.sessionLogs?.close?.().catch(() => {});
-    }, "harbor: cleanup");
+    }, "ssh-panel: cleanup");
     // A conversation that ends must not leave a PTY behind on every server it
     // touched: the terminal belonged to that conversation, not to the server.
     ctx.effect(() => {
@@ -101,7 +101,7 @@ export default class HarborService extends HarborServiceCore {
           off?.();
         } catch {}
       };
-    }, "harbor: terminal ownership");
+    }, "ssh-panel: terminal ownership");
     // Streaming file routes (workbench S6 patch): reactive inject — no hard
     // activation dependency, so compositions without a webserver simply never
     // serve the byte plane. The route declares `auth: "required"`, so the DSH
@@ -111,7 +111,7 @@ export default class HarborService extends HarborServiceCore {
     ctx.inject(["webServer"], (hostCtx) => {
       hostCtx.effect(
         () => hostCtx.webServer.register(streamRouteDescriptor(this)),
-        "harbor: streaming file routes"
+        "ssh-panel: streaming file routes"
       );
     });
   }
@@ -573,4 +573,4 @@ export default class HarborService extends HarborServiceCore {
 // Remote marker keeps that endpoint claimable through the Gateway's documented
 // fallback; a fresh boot still dispatches through the generated strict
 // manifest, so this only widens compatibility.
-markSourceRemote(HarborService.prototype, "systemStats");
+markSourceRemote(SshPanelService.prototype, "systemStats");

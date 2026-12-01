@@ -10,7 +10,7 @@ export function favoritesKey(connection) {
   if (host === "") return null;
   const port = Number(connection?.port) || 0;
   const username = String(connection?.username ?? "").trim() || "-";
-  return `dsh-harbor:sftp-favorites:${username}@${host}:${port}`;
+  return `dsh-ssh-panel:sftp-favorites:${username}@${host}:${port}`;
 }
 
 /** Read the pinned paths for one server; corrupt or foreign data reads empty. */

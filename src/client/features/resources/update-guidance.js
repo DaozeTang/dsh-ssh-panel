@@ -4,7 +4,7 @@ export function installationKind(bundle) {
   const source = bundle.source.trim();
   if (/^(?:link:|file:|\/|[a-z]:[\\/])/i.test(source)) return "local";
   if (/^(?:git\+|git:|github:|https?:|ssh:|git@)/i.test(source)) return "git";
-  if (/^(?:dsh-harbor)(?:@[^\s]+)?$/i.test(source) || /^[~^*\d]/.test(source)) return "registry";
+  if (/^(?:dsh-ssh-panel)(?:@[^\s]+)?$/i.test(source) || /^[~^*\d]/.test(source)) return "registry";
   return "unknown";
 }
 
@@ -12,7 +12,7 @@ export async function inspectInstallation(manager) {
   if (typeof manager?.listBundles !== "function") return "unknown";
   try {
     const bundles = await manager.listBundles();
-    return installationKind(Array.isArray(bundles) ? bundles.find((item) => item.name === "dsh-harbor" && item.installed) : undefined);
+    return installationKind(Array.isArray(bundles) ? bundles.find((item) => item.name === "dsh-ssh-panel" && item.installed) : undefined);
   } catch {
     return "unknown";
   }

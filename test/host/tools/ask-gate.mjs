@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { registerSshSessionTools } from "../../../src/host/tools/ssh-session.js";
 import { registerSftpTools } from "../../../src/host/tools/sftp.js";
 
@@ -8,7 +8,7 @@ import { registerSftpTools } from "../../../src/host/tools/sftp.js";
 // 一律 deny（fail-closed），工具体经 exec.callId 消费凭证过内层闸。
 
 function makeHarness({ approval } = {}) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.resolveConnection = (id) => ({ ok: true, connectionId: id ?? "conn1", connection: { host: "192.0.2.10", username: "root" } });
   service.resolveExecPolicy = () => ({ mode: "standard", source: "global", allow: [] });
   service.connections = new Map();
@@ -89,7 +89,7 @@ const execFor = (overrides = {}) => ({
 }
 
 // A prompt nobody answers must not suspend the tool call until the outer
-// run_code/turn deadline. Harbor owns a deadline, the request signal is
+// run_code/turn deadline. SSH panel owns a deadline, the request signal is
 // aborted, and a grant that lands afterwards is discarded.
 {
   const { service, sshGate } = makeHarness({ approval: { request: () => new Promise(() => {}) } });

@@ -4,7 +4,7 @@
  * taken before any socket exists. Loopback forwards stay prompt-free.
  */
 import assert from "node:assert/strict";
-import HarborService from "../../src/index.js";
+import SshPanelService from "../../src/index.js";
 import { assessTunnelExposure, isLoopbackBindAddress, registerTunnelTools } from "../../src/host/tools/tunnel.js";
 import { normalizeBindAddress } from "../../src/host/service/tunnels.js";
 
@@ -123,7 +123,7 @@ const LOCAL = { connection_id: "c1", kind: "local", bind_port: 0, remote_host: "
   assert.equal(normalizeBindAddress("::"), "::");
 
   // The band the bug actually lived in: the real service, a real listener.
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   const conn = {
     id: "c1",
     host: "192.0.2.10",

@@ -4,7 +4,7 @@
  */
 import * as React from "react";
 import { createRoot } from "react-dom/client";
-import { HarborResources } from "../src/client/features/resources/HarborResources.jsx";
+import { SshPanelResources } from "../src/client/features/resources/SshPanelResources.jsx";
 import { installStyles } from "../src/client/ui/styles.js";
 import { createMockApi } from "./mock-api.js";
 
@@ -21,14 +21,14 @@ const credentials = {
 function App() {
   return (
     <div className="hb" style={{ height: "auto", padding: 24 }}>
-      <header className="hb-inline" data-preview-chrome="true" style={{ gap: 10, paddingBottom: 16 }}>
-        <div className="hb-avatar"><span style={{ fontSize: 13 }}>H</span></div>
+      <header className="sp-inline" data-preview-chrome="true" style={{ gap: 10, paddingBottom: 16 }}>
+        <div className="sp-avatar"><span style={{ fontSize: 13 }}>H</span></div>
         <div>
-          <div className="hb-page__title">设置 · 远程主机</div>
-          <div className="hb-caption">Settings section as DSH mounts it</div>
+          <div className="sp-page__title">设置 · 远程主机</div>
+          <div className="sp-caption">Settings section as DSH mounts it</div>
         </div>
       </header>
-      <HarborResources api={api} credentials={credentials} pluginManager={undefined} openPluginManager={undefined} />
+      <SshPanelResources api={api} credentials={credentials} pluginManager={undefined} openPluginManager={undefined} />
     </div>
   );
 }

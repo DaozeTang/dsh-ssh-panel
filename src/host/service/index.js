@@ -1,9 +1,9 @@
 /**
- * Composition root for the Harbor service. Each concern contributes one
+ * Composition root for the SSH panel service. Each concern contributes one
  * prototype layer; the final class is the sum of those layers plus the
  * transport interop that stays in src/index.js.
  */
-import { HarborServiceBase } from "./harbor-service.js";
+import { SshPanelServiceBase } from "./ssh-panel-service.js";
 import { withConnections } from "./connections.js";
 import { withCredentials } from "./credentials.js";
 import { withRemoteWorkspaces } from "./remote-workspaces.js";
@@ -40,4 +40,4 @@ const MIXINS = [
   withTerminalBridge
 ];
 
-export const HarborServiceCore = MIXINS.reduce((Base, mixin) => mixin(Base), HarborServiceBase);
+export const SshPanelServiceCore = MIXINS.reduce((Base, mixin) => mixin(Base), SshPanelServiceBase);

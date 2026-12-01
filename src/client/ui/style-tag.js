@@ -6,7 +6,7 @@
  * installer treated "a tag with this id exists" as "the sheet is installed"
  * and returned, so the document kept the previous build's rules while the
  * new markup mounted against them. That mismatch is visible: a server tab
- * whose `.hb-server__tab` rule is missing falls back to the browser button
+ * whose `.sp-server__tab` rule is missing falls back to the browser button
  * face, wraps its label and Agent badge, and overflows the 28px chip.
  *
  * Replacing the text in place converges on the current sheet, and collapsing

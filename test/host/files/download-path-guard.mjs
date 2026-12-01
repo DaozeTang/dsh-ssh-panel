@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { assertSafeEntryName, assertLocalPathInside } from "../../../src/host/files/sftp-dir.js";
 
 // A single readdir record is server-controlled: "/" and "\\" can change
@@ -26,7 +26,7 @@ assert.throws(() => assertLocalPathInside("/tmp/root", "/tmp/other"), /escapes/)
   try {
     const localRoot = join(base, "downloads");
     mkdirSync(localRoot, { recursive: true });
-    const service = Object.create(HarborService.prototype);
+    const service = Object.create(SshPanelService.prototype);
     const connection = { id: "c1", dead: false, closing: false };
     service.resolveConnection = () => ({ ok: true, connectionId: "c1", connection });
     const raw = {
@@ -51,7 +51,7 @@ assert.throws(() => assertLocalPathInside("/tmp/root", "/tmp/other"), /escapes/)
   try {
     const localRoot = join(base, "downloads");
     mkdirSync(localRoot, { recursive: true });
-    const service = Object.create(HarborService.prototype);
+    const service = Object.create(SshPanelService.prototype);
     service.resolveConnection = () => ({ ok: true, connectionId: "c1", connection: { id: "c1", dead: false, closing: false } });
     const raw = {
       stat(_path, cb) { cb(null, { mode: 0o040000 }); },
@@ -88,7 +88,7 @@ if (process.platform !== "win32") {
       mkdirSync(localRoot, { recursive: true });
       mkdirSync(outside, { recursive: true });
       symlinkSync(outside, join(localRoot, "vendor"));
-      const service = Object.create(HarborService.prototype);
+      const service = Object.create(SshPanelService.prototype);
       service.resolveConnection = () => ({ ok: true, connectionId: "c1", connection: { id: "c1", dead: false, closing: false } });
       const raw = {
         stat(_path, cb) { cb(null, { mode: 0o040000 }); },
@@ -123,7 +123,7 @@ if (process.platform !== "win32") {
       mkdirSync(outside, { recursive: true });
       writeFileSync(join(outside, "secret.txt"), "original");
       symlinkSync(join(outside, "secret.txt"), join(localRoot, "passwd.txt"));
-      const service = Object.create(HarborService.prototype);
+      const service = Object.create(SshPanelService.prototype);
       service.resolveConnection = () => ({ ok: true, connectionId: "c1", connection: { id: "c1", dead: false, closing: false } });
       const raw = {
         stat(_path, cb) { cb(null, { mode: 0o040000 }); },
@@ -154,7 +154,7 @@ if (process.platform !== "win32") {
   try {
     const localRoot = join(base, "downloads");
     mkdirSync(localRoot, { recursive: true });
-    const service = Object.create(HarborService.prototype);
+    const service = Object.create(SshPanelService.prototype);
     service.resolveConnection = () => ({ ok: true, connectionId: "c1", connection: { id: "c1", dead: false, closing: false } });
     const raw = {
       stat(_path, cb) { cb(null, { mode: 0o040000 }); },

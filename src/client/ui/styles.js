@@ -17,7 +17,7 @@
 import CSS from "./styles/app.css";
 import { ensureStyleTag } from "./style-tag.js";
 
-const STYLE_ID = "dsh-harbor-styles";
+const STYLE_ID = "dsh-ssh-panel-styles";
 
 export function installStyles(doc = globalThis.document) {
   return ensureStyleTag(doc, STYLE_ID, CSS);
@@ -29,5 +29,5 @@ export function installStyles(doc = globalThis.document) {
  * sticky column) instead of extending the core sheet from a distance.
  */
 export function installSurfaceStyles(id, css, doc = globalThis.document) {
-  return ensureStyleTag(doc, `dsh-harbor-${id}`, css);
+  return ensureStyleTag(doc, `dsh-ssh-panel-${id}`, css);
 }

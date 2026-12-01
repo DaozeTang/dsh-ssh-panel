@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Harbor",
-    "description": "在对话中驱动远程服务器：交互式终端、远程文件、端口转发、快捷命令与会话日志。"
+    "title": "SSH 面板",
+    "description": "在对话里驱动远程服务器：与 Agent 共用的交互终端、SFTP 文件、端口转发、状态读数与会话日志。"
   }
 }

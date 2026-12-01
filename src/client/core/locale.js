@@ -47,7 +47,7 @@ export function useLanguage() {
  *  2. `getLocale()`, which returns the same SNAPSHOT OBJECT (not a string).
  *
  * A dictionary probe cannot answer this: our own namespace registers
- * "Harbor" in both languages, and a host that hides both readers above gives
+ * "SSH panel" in both languages, and a host that hides both readers above gives
  * no reliable signal. Returning null lets the stored choice win instead.
  */
 export function readHostLanguage(locale) {

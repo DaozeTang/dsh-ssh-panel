@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import HarborService, { profileDomainSpec } from "../../src/index.js";
+import SshPanelService, { profileDomainSpec } from "../../src/index.js";
 import { profileInfoSchema, profileSaveRequestSchema } from "../../src/rpc/schemas.js";
 import { fakeTable } from "../support/fake-table.mjs";
 
@@ -9,7 +9,7 @@ const identity = {
 };
 
 function makeService(table) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = { maxBufferBytes: 65536 };
   service.connections = new Map();
   service.ctx = { credentials: { async describe() { return { configured: false }; } } };

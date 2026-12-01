@@ -14,7 +14,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import ssh2 from "ssh2";
 import { generateKeyPairSync } from "node:crypto";
-import HarborService from "../../src/index.js";
+import SshPanelService from "../../src/index.js";
 import { LEGACY_VRP_ALGORITHMS, isKexMismatchError } from "../../src/index.js";
 
 const { Server } = ssh2;
@@ -65,7 +65,7 @@ const close = (srv) => new Promise((r) => { try { srv.server.close(() => r()); }
 
 /** Bare service instance: no storage, no ctx wiring needed for a connect. */
 function makeService() {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = {};
   service.connections = new Map();
   service.activeConnectionId = null;

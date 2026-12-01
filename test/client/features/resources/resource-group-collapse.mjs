@@ -34,7 +34,7 @@ assert.match(
 );
 assert.match(
   source,
-  /<button type="button" className="hb-settings-group__head" onClick=\{\(\) => toggleGroup\(key\)\} aria-expanded=\{!collapsed\}>/,
+  /<button type="button" className="sp-settings-group__head" onClick=\{\(\) => toggleGroup\(key\)\} aria-expanded=\{!collapsed\}>/,
   "the group header is a button that reports its expansion state"
 );
 assert.match(

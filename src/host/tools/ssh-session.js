@@ -2,7 +2,7 @@
  * Agent tools for the SSH transport lifecycle: list, connect, exec, disconnect.
  * They drive the same connections the right-side panel shows; interactive
  * terminals are the host's persistent-terminal tools (backend type
- * `harbor-ssh`), so this file no longer defines read/write tools.
+ * `ssh-panel`), so this file no longer defines read/write tools.
  */
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import { assessShellCommand, CATEGORY_DELETE_FILES } from "../policy/safety.js";
@@ -67,7 +67,7 @@ function briefIdentity(identity) {
   return { user: identity.user, home: identity.home, os: identity.os };
 }
 
-/** Whole seconds a prompt waits before Harbor withdraws it, for operator-facing copy. */
+/** Whole seconds a prompt waits before SSH panel withdraws it, for operator-facing copy. */
 export function approvalTimeoutSeconds(timeoutMs) {
   const value = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : OPERATOR_APPROVAL_TIMEOUT_MS;
   return Math.max(1, Math.round(value / 1000));
@@ -85,9 +85,9 @@ export function approvalTimeoutSeconds(timeoutMs) {
  * A text without Enter is allowed to type (it cannot execute yet); the later
  * submit call re-checks the accumulated line.
  *
- * @param {object|undefined} binding - Harbor's terminal binding for the registry session.
+ * @param {object|undefined} binding - the SSH panel's terminal binding for the registry session.
  * @param {string} text - this terminal_send call's text.
- * @param {object} policy - the resolved Harbor/DSH policy.
+ * @param {object} policy - the resolved SSH panel/DSH policy.
  * An unknown mirror is reported as `unverified`, never as a blank line: this
  * Enter would submit a line nobody can name, so the caller must deny instead of
  * asking the operator to approve " ".
@@ -115,7 +115,7 @@ export function assessTerminalSend(binding, text, policy) {
 /**
  * Ask the operator through the host's approval channel. Returns the raw
  * outcome ("allowed-once" | "rejected" | "cancelled" | "unavailable") plus
- * whether Harbor's own deadline ended the wait, and degrades to "unavailable"
+ * whether the SSH panel's own deadline ended the wait, and degrades to "unavailable"
  * whenever the host composes no approval service, exposes none to plugins, or
  * the call has no agent to route the prompt to — fail-closed in every
  * direction.
@@ -180,7 +180,7 @@ export async function askOperatorApproval(ctx, execution, reason, timeoutMs = OP
 
 export function registerSshSessionTools(ctx, service) {
   // Dangerous-command gate for every agent path that types on a remote host:
-  // ssh_exec, and the host's terminal_send when it targets a Harbor SSH
+  // ssh_exec, and the host's terminal_send when it targets a SSH panel SSH
   // terminal. The tools/pre-execute waterfall evaluates the exact policy the
   // exec path enforces and, when the command is deny-listed, suspends the whole
   // call on the host's approval channel — the agent cannot act, retry, or route
@@ -201,7 +201,7 @@ export function registerSshSessionTools(ctx, service) {
       const ownerSessionId = service.terminalOwner?.(execution.agent);
       let target;
       if (name === "terminal_send") {
-        // Only Harbor's own registry sessions are gated here; local shells and
+        // Only the SSH panel's own registry sessions are gated here; local shells and
         // unknown ids stay with whatever gate the host's terminal plugin has.
         const binding = service.bindingForTerminal?.(execution.arguments?.sessionId);
         if (binding === undefined) return typeof next === "function" ? next() : undefined;
@@ -284,7 +284,7 @@ export function registerSshSessionTools(ctx, service) {
 
   ctx.tools.register(defineTool({
     name: "ssh_list",
-    description: "List currently open SSH connections and identify the active server. This reports only live connection metadata (name, host, port, username and active state); it never returns credentials. When the operator enabled AI auto-connect in Harbor's settings, the result also lists the operator's saved SSH resources (name, host, username, whether already connected) — connect one with ssh_connect_profile. Use this tool when the user asks which server is connected or which saved servers exist. For an interactive shell call terminal_open with type \"harbor-ssh\" (and terminal_list for open sessions); for one-shot commands ssh_exec targets the active connection automatically.",
+    description: "List currently open SSH connections and identify the active server. This reports only live connection metadata (name, host, port, username and active state); it never returns credentials. When the operator enabled AI auto-connect in the SSH panel's settings, the result also lists the operator's saved SSH resources (name, host, username, whether already connected) — connect one with ssh_connect_profile. Use this tool when the user asks which server is connected or which saved servers exist. For an interactive shell call terminal_open with type \"ssh-panel\" (and terminal_list for open sessions); for one-shot commands ssh_exec targets the active connection automatically.",
     parameters: {},
     output: {
       schema: {
@@ -366,7 +366,7 @@ export function registerSshSessionTools(ctx, service) {
           const own = mine(connection);
           // The id in this listing belongs to the panel PTY, not the persistent
           // terminal registry; naming it invited terminal_send to reject it.
-          const terminalNote = own.length > 0 ? " (your panel terminal is open; call terminal_open with type harbor-ssh to get its registry session id)" : "";
+          const terminalNote = own.length > 0 ? " (your panel terminal is open; call terminal_open with type ssh-panel to get its registry session id)" : "";
           // Who the server says this session is. Until the probe has run, say so
           // instead of leaving the model to guess from the username we asked for.
           const session = connection.remote
@@ -408,7 +408,7 @@ export function registerSshSessionTools(ctx, service) {
 
   ctx.tools.register(defineTool({
     name: "ssh_connect",
-    description: "Connect to a remote server over SSH, open it in Harbor's side panel, and make it the current connection for later SSH tools. This also opens THIS conversation's panel terminal on the new connection, so ssh_exec output is visible in the panel. That panel terminal is not a persistent-terminal registry session: to drive it with terminal_send/terminal_read, call terminal_open with type \"harbor-ssh\"; it reuses the same PTY unless the person has taken it over (then it opens a fresh shell) and returns the registry session id. Call terminal_open again only after the person has taken that terminal over (a fresh shell is opened then); while one of this conversation's terminals is alive the call is refused, so use terminal_send with its session id, or terminal_close it first.",
+    description: "Connect to a remote server over SSH, open it in the SSH panel, and make it the current connection for later SSH tools. This also opens THIS conversation's panel terminal on the new connection, so ssh_exec output is visible in the panel. That panel terminal is not a persistent-terminal registry session: to drive it with terminal_send/terminal_read, call terminal_open with type \"ssh-panel\"; it reuses the same PTY unless the person has taken it over (then it opens a fresh shell) and returns the registry session id. Call terminal_open again only after the person has taken that terminal over (a fresh shell is opened then); while one of this conversation's terminals is alive the call is refused, so use terminal_send with its session id, or terminal_close it first.",
     parameters: {
       host: { type: "string", required: true, description: "Remote hostname or IP address." },
       port: { type: "integer", description: "SSH port, defaults to 22." },
@@ -462,7 +462,7 @@ export function registerSshSessionTools(ctx, service) {
         // result, not only in the host log — a weakened transport or a rewritten
         // banner is something the operator has to know about to act on it.
         const terminal = conn.terminalOpened === true
-          ? "\nHarbor opened this conversation's panel terminal. To type in it with the host terminal tools, call terminal_open with type \"harbor-ssh\"; it reuses that PTY unless the person has taken it over (then it opens a fresh shell) and returns the registry session id for terminal_send/terminal_read."
+          ? "\nThe SSH panel opened this conversation's panel terminal. To type in it with the host terminal tools, call terminal_open with type \"ssh-panel\"; it reuses that PTY unless the person has taken it over (then it opens a fresh shell) and returns the registry session id for terminal_send/terminal_read."
           : conn.terminalOpened === false && conn.terminalWarning
             ? `\nThe connection is open, but the side-panel terminal could not be opened: ${conn.terminalWarning}`
             : "";
@@ -519,7 +519,7 @@ export function registerSshSessionTools(ctx, service) {
 
   ctx.tools.register(defineTool({
     name: "ssh_connect_profile",
-    description: "Connect to one of the operator's saved SSH resources by name (Settings → Harbor) and make it the active connection: later ssh_exec and terminal tools without connection_id target it for THIS conversation, and a panel terminal owned by this conversation opens in the right-side panel so the operator can see which machine you are on. That panel terminal is not a registry session; call terminal_open with type \"harbor-ssh\" to reuse it and get the session id for terminal_send/terminal_read. Only works when the operator enabled AI auto-connect in Harbor's settings; with the switch off the call fails — then ask the operator to connect the server, and NEVER fall back to ssh_connect with credentials you gathered from conversation. Reuses an already-open connection for the same resource instead of connecting twice.",
+    description: "Connect to one of the operator's saved SSH resources by name (Settings → SSH panel) and make it the active connection: later ssh_exec and terminal tools without connection_id target it for THIS conversation, and a panel terminal owned by this conversation opens in the right-side panel so the operator can see which machine you are on. That panel terminal is not a registry session; call terminal_open with type \"ssh-panel\" to reuse it and get the session id for terminal_send/terminal_read. Only works when the operator enabled AI auto-connect in the SSH panel's settings; with the switch off the call fails — then ask the operator to connect the server, and NEVER fall back to ssh_connect with credentials you gathered from conversation. Reuses an already-open connection for the same resource instead of connecting twice.",
     parameters: {
       resource: { type: "string", required: true, description: "The saved resource's name as shown by ssh_list (e.g. 'dev', 'prod'), or its profile id. A unique partial name is accepted; unknown or ambiguous names fail with the list of available resources." }
     },
@@ -543,7 +543,7 @@ export function registerSshSessionTools(ctx, service) {
       render(_args, value) {
         const base = t(`已连接保存的服务器「${value.name}」（${value.username}@${value.host}:${value.port}，id: ${value.connectionId}），并已设为当前 SSH 连接，后续 ssh_exec 等工具默认作用于这台机器。${value.reused ? t("复用了该服务器已有的连接。") : ""}${value.terminalOpened ? t("已为它打开终端会话（可在右侧 SSH 面板查看该机器）。") : ""}`);
         const hint = value.terminalOpened
-          ? "\n" + t("需要交互时，调用 terminal_open（type 为 harbor-ssh）复用这条面板终端（若你已接管则新开一条）并取得 registry session id；terminal_list 只列出 registry 会话。")
+          ? "\n" + t("需要交互时，调用 terminal_open（type 为 ssh-panel）复用这条面板终端（若你已接管则新开一条）并取得 registry session id；terminal_list 只列出 registry 会话。")
           : "";
         const remote = reportableIdentity(value.remote) ? `\nRemote session: ${identityDetail(value.remote)}` : "";
         const mismatch = reportableIdentity(value.remote) ? identityMismatchWarning(value.remote, value.username) : null;
@@ -567,7 +567,7 @@ export function registerSshSessionTools(ctx, service) {
 
   ctx.tools.register(defineTool({
     name: "ssh_exec",
-    description: "Run a normal SSH command on the server currently open in the right-side SSH terminal and return its output. This runs one non-interactive command and returns when it finishes; command output is mirrored into YOUR conversation's terminal, not into other chats'. If this conversation has no terminal on the target, one is opened automatically so the operator can see the command and its output in Harbor. Tasks that need terminal interaction — switching users (sudo -i / su), entering a container (docker exec -it), or connecting onward to another machine (ssh) — do not fit here; call terminal_open with type \"harbor-ssh\" and then use terminal_send in the conversation's terminal instead. Omit connection_id when the user means the current server; do not call ssh_list first. On Linux/POSIX hosts the dedicated exec channel starts in YOUR conversation's terminal's verified current directory. A busy or ambiguous terminal falls back to the login directory (the result's first line reports the cwd actually used); a terminal whose directory cannot be read rejects the command instead of guessing. SSH configuration, package changes, service reloads, and config edits are allowed and remain subject to DSH permissions. Explicitly destructive or irreversible commands follow the conversation's DSH permission mode: a Harbor approval prompt waits 120 seconds and then refuses; under Auto review or full access the session's own gate applies; read-only refuses them. Never retry or route around a refusal. The command and output are also shown in the terminal panel.",
+    description: "Run a normal SSH command on the server currently open in the right-side SSH terminal and return its output. This runs one non-interactive command and returns when it finishes; command output is mirrored into YOUR conversation's terminal, not into other chats'. If this conversation has no terminal on the target, one is opened automatically so the operator can see the command and its output in the SSH panel. Tasks that need terminal interaction — switching users (sudo -i / su), entering a container (docker exec -it), or connecting onward to another machine (ssh) — do not fit here; call terminal_open with type \"ssh-panel\" and then use terminal_send in the conversation's terminal instead. Omit connection_id when the user means the current server; do not call ssh_list first. On Linux/POSIX hosts the dedicated exec channel starts in YOUR conversation's terminal's verified current directory. A busy or ambiguous terminal falls back to the login directory (the result's first line reports the cwd actually used); a terminal whose directory cannot be read rejects the command instead of guessing. SSH configuration, package changes, service reloads, and config edits are allowed and remain subject to DSH permissions. Explicitly destructive or irreversible commands follow the conversation's DSH permission mode: the SSH panel's approval prompt waits 120 seconds and then refuses; under Auto review or full access the session's own gate applies; read-only refuses them. Never retry or route around a refusal. The command and output are also shown in the terminal panel.",
     parameters: {
       connection_id: { type: "string", description: "Optional. Omit to target the current right-side SSH connection." },
       command: { type: "string", required: true, description: "The shell command to execute." },

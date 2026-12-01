@@ -1,14 +1,14 @@
 /**
- * Browser-side client for the `harbor` Remote namespace. The namespace service
+ * Browser-side client for the `ssh-panel` Remote namespace. The namespace service
  * is mounted by apply() through ctx.remote.$mount(TYPERT_REMOTE); this class
  * unwraps the { ok, value | error } envelope into values or thrown errors and
  * converts base64 wire payloads (file contents are binary bytes, other fields
  * UTF-8 strings).
  */
-class HarborApiError extends Error {
+class SshPanelApiError extends Error {
   constructor(code, message) {
     super(message);
-    this.name = "HarborApiError";
+    this.name = "SshPanelApiError";
     this.code = code;
   }
 }
@@ -39,7 +39,7 @@ function decodeBase64Bytes(data) {
   return bytes;
 }
 
-export class HarborApi {
+export class SshPanelApi {
   /** @param {() => object|undefined} getNamespace live namespace getter */
   constructor(getNamespace) {
     this.getNamespace = getNamespace;
@@ -49,20 +49,20 @@ export class HarborApi {
     const namespace = this.getNamespace();
     const fn = namespace?.[method];
     if (typeof fn !== "function") {
-      throw new HarborApiError("not-mounted", `harbor Remote method "${method}" is not mounted`);
+      throw new SshPanelApiError("not-mounted", `SSH panel Remote method "${method}" is not mounted`);
     }
     const rpc = await fn(args);
     if (!rpc || rpc.ok !== true) {
       // Preserve the transport error code when the wire supplies one so
       // callers can distinguish e.g. no-session from a generic failure.
-      throw new HarborApiError(rpc?.error?.code ?? "rpc-failed", rpc?.error?.message ?? "remote call failed");
+      throw new SshPanelApiError(rpc?.error?.code ?? "rpc-failed", rpc?.error?.message ?? "remote call failed");
     }
     const business = rpc.value;
     if (!business || typeof business.ok !== "boolean") {
-      throw new HarborApiError("bad-envelope", `harbor Remote method "${method}" returned an unexpected payload shape`);
+      throw new SshPanelApiError("bad-envelope", `SSH panel Remote method "${method}" returned an unexpected payload shape`);
     }
     if (business.ok) return business.value;
-    throw new HarborApiError(business.error?.code ?? "rpc-failed", business.error?.message ?? "remote call failed");
+    throw new SshPanelApiError(business.error?.code ?? "rpc-failed", business.error?.message ?? "remote call failed");
   }
 
   /**
@@ -275,7 +275,7 @@ export class HarborApi {
       async *[Symbol.asyncIterator]() {
         for await (const item of stream) {
           if (!item || item.ok !== true) {
-            throw new HarborApiError(item?.error?.code ?? "rpc-failed", item?.error?.message ?? "terminal stream failed");
+            throw new SshPanelApiError(item?.error?.code ?? "rpc-failed", item?.error?.message ?? "terminal stream failed");
           }
           yield { data: item.value.data ? decodeBase64(item.value.data) : "", exit: item.value.exit, startOffset: item.value.startOffset, offset: item.value.offset };
         }
@@ -333,20 +333,20 @@ export class HarborApi {
       const xhr = new XMLHttpRequest();
       const query = new URLSearchParams({ connectionId, path });
       if (!overwrite) query.set("overwrite", "false");
-      xhr.open("PUT", `/harbor/stream/file?${query}`);
+      xhr.open("PUT", `/ssh-panel/stream/file?${query}`);
       xhr.upload.onprogress = (event) => onProgress?.(event.loaded, file.size);
       xhr.upload.onload = () => onProgress?.(file.size, file.size);
-      xhr.onerror = () => reject(new HarborApiError("upload-network", "Upload connection failed"));
-      xhr.onabort = () => reject(new HarborApiError("upload-cancelled", "Upload cancelled"));
+      xhr.onerror = () => reject(new SshPanelApiError("upload-network", "Upload connection failed"));
+      xhr.onabort = () => reject(new SshPanelApiError("upload-cancelled", "Upload cancelled"));
       xhr.onload = () => {
         let reply;
         try { reply = JSON.parse(xhr.responseText); } catch {}
         if (xhr.status === 200 && reply?.ok === true) resolve(reply.value);
-        else if (xhr.status === 404 && !reply) reject(new HarborApiError("stream-unavailable", "Streaming upload is unavailable"));
-        else reject(new HarborApiError(reply?.error?.code ?? "upload-failed", reply?.error?.message ?? `Upload failed (HTTP ${xhr.status})`));
+        else if (xhr.status === 404 && !reply) reject(new SshPanelApiError("stream-unavailable", "Streaming upload is unavailable"));
+        else reject(new SshPanelApiError(reply?.error?.code ?? "upload-failed", reply?.error?.message ?? `Upload failed (HTTP ${xhr.status})`));
       };
       const abort = () => xhr.abort();
-      if (signal?.aborted) { reject(new HarborApiError("upload-cancelled", "Upload cancelled")); return; }
+      if (signal?.aborted) { reject(new SshPanelApiError("upload-cancelled", "Upload cancelled")); return; }
       signal?.addEventListener("abort", abort, { once: true });
       xhr.addEventListener("loadend", () => signal?.removeEventListener("abort", abort));
       xhr.send(file);
@@ -436,13 +436,13 @@ export class HarborApi {
 }
 
 /**
- * Build the HarborApi bound to the gateway's live `harbor` namespace service.
+ * Build the SshPanelApi bound to the gateway's live `ssh-panel` namespace service.
  * Mirrors the dsh-terminal reach-around: the gateway's ClientRemoteService
  * keeps live namespace services in its public `namespaces` map.
  */
-export function createHarborApi(ctx) {
-  return new HarborApi(() => {
+export function createSshPanelApi(ctx) {
+  return new SshPanelApi(() => {
     const remote = ctx.remote;
-    return remote?.namespaces?.get("harbor")?.service;
+    return remote?.namespaces?.get("ssh-panel")?.service;
   });
 }

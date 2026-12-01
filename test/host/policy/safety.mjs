@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { assessShellCommand, canonicalCommandText } from "../../../src/host/policy/safety.js";
 import { processTerminalInput } from "../../../src/host/terminal/input.js";
 import { redactForModel } from "../../../src/host/policy/redact.js";
-import HarborService, { normalizeTerminalEol } from "../../../src/index.js";
+import SshPanelService, { normalizeTerminalEol } from "../../../src/index.js";
 
 const safeCommands = [
   "free -h",
@@ -187,7 +187,7 @@ assert.equal(
   assert.equal(isTransientConnectError({ message: "Keepalive timeout" }), true);
 }
 
-const service = Object.create(HarborService.prototype);
+const service = Object.create(SshPanelService.prototype);
 service.config = { maxBufferBytes: 1024, maxCommandOutputBytes: 128 };
 service.wakeWaiters = () => {};
 
@@ -313,7 +313,7 @@ assert.equal(service.operatorApprovals.size, 0, "the mismatched voucher is still
 // ── an approved simple rm runs the reversible trash move on the exec ────────
 // ── channel; the PTY never sees the rm at all ────────────────────────────────
 {
-  const trashService = Object.create(HarborService.prototype);
+  const trashService = Object.create(SshPanelService.prototype);
   trashService.config = { maxBufferBytes: 1024, maxCommandOutputBytes: 4096 };
   trashService.wakeWaiters = () => {};
   let sent = null;
@@ -362,7 +362,7 @@ assert.equal(service.operatorApprovals.size, 0, "the mismatched voucher is still
 
   // A dangerous command must not be replayed when the transport dies after
   // dispatch: the first run may already have taken effect.
-  const ambiguousService = Object.create(HarborService.prototype);
+  const ambiguousService = Object.create(SshPanelService.prototype);
   ambiguousService.config = { maxBufferBytes: 1024, maxCommandOutputBytes: 4096 };
   ambiguousService.operatorApprovals = new Map();
   ambiguousService.connections = new Map([[
@@ -390,7 +390,7 @@ assert.equal(service.operatorApprovals.size, 0, "the mismatched voucher is still
 
 // Approval vouchers expire even when the tool body never consumes them.
 {
-  const ttlService = Object.create(HarborService.prototype);
+  const ttlService = Object.create(SshPanelService.prototype);
   ttlService.operatorApprovals = new Map();
   ttlService.operatorApprovalTtlMs = 10;
   ttlService.recordOperatorApproval("stale", "live", "reboot");
@@ -609,7 +609,7 @@ function memoryTable() {
 }
 
 const secrets = new Map();
-const profileService = Object.create(HarborService.prototype);
+const profileService = Object.create(SshPanelService.prototype);
 profileService.profileTable = memoryTable();
 profileService.groupTable = memoryTable();
 profileService.connections = new Map();
@@ -626,7 +626,7 @@ const savedProfile = await profileService.profileSave({
   name: "web-01", host: "192.0.2.10", port: 22, username: "root", authKind: "key", groupId: newGroup.value.group.groupId
 });
 assert.equal(savedProfile.ok, true);
-assert.match(savedProfile.value.credentialRefs.privateKey, /^DSH_HARBOR_[A-F0-9]+_PRIVATE_KEY$/);
+assert.match(savedProfile.value.credentialRefs.privateKey, /^DSH_SSH_PANEL_[A-F0-9]+_PRIVATE_KEY$/);
 secrets.set(savedProfile.value.credentialRefs.privateKey, "PRIVATE KEY MUST NOT LEAK");
 const listedProfiles = await profileService.profileList();
 assert.equal(listedProfiles.ok, true);

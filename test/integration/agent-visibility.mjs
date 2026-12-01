@@ -5,14 +5,14 @@
 // into it. These cases pin that contract at the service/tool seam.
 import assert from "node:assert/strict";
 import { validateJsonSchemaValue } from "@deepseek-ai/dsh-tools";
-import HarborService from "../../src/index.js";
+import SshPanelService from "../../src/index.js";
 import { registerSshSessionTools } from "../../src/host/tools/ssh-session.js";
 import { registerSftpTools } from "../../src/host/tools/sftp.js";
 import { registerStatusTools } from "../../src/host/tools/status.js";
 import { listResultSchema } from "../../src/rpc/schemas.js";
 
 function makeService() {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = { maxBufferBytes: 65536, maxCommandOutputBytes: 65536, defaultReadTimeoutMs: 20 };
   service.connections = new Map();
   service.sessions = new Map();

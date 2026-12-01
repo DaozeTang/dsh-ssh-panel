@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 import { confirmAction } from "../../ui/kit.jsx";
 import { t } from "../../../i18n/core.js";
 import { getLanguage, setLanguage } from "../../core/locale.js";
-import { harborUiSetFeatures } from "../../state/store.js";
+import { sshPanelUiSetFeatures } from "../../state/store.js";
 import { TIER_ORDER, execPolicyLabel, execPolicyLooseningDetail } from "../policy/exec-policy-ui.js";
 
 export function useResourceSettings(api, setError) {
@@ -42,7 +42,7 @@ export function useResourceSettings(api, setError) {
   const applyAgentSettings = (settings) => {
     if (settings.features) {
       setFeatureSettings(settings);
-      harborUiSetFeatures(settings.features);
+      sshPanelUiSetFeatures(settings.features);
     }
     setAgentAutoConnect(settings.agentAutoConnect === true);
     setPolicyLoadFailed(false);
@@ -134,7 +134,7 @@ export function useResourceSettings(api, setError) {
     try {
       const saved = await api.saveFeatureSettings({ [key]: value });
       setFeatureSettings(saved);
-      harborUiSetFeatures(saved.features);
+      sshPanelUiSetFeatures(saved.features);
       setError(null);
     } catch (error) {
       setError(error?.message ?? String(error));

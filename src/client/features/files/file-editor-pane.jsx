@@ -41,16 +41,16 @@ export function FileEditorPane({ editing, changes, previewChanges, editorBusy, c
         </Fragment>
       }
     >
-      <div className="hb-files__editor">
+      <div className="sp-files__editor">
         {previewChanges && changes !== null ? (
-          <div className="hb-files__diff">
+          <div className="sp-files__diff">
             {[changes.left, changes.right].map((part, index) => (
-              <div key={index === 0 ? "before" : "after"} className="hb-files__diffcol">
-                <span className="hb-files__difflabel">{index === 0 ? t("修改前") : t("修改后")}</span>
-                <pre className="hb-files__difftext">
+              <div key={index === 0 ? "before" : "after"} className="sp-files__diffcol">
+                <span className="sp-files__difflabel">{index === 0 ? t("修改前") : t("修改后")}</span>
+                <pre className="sp-files__difftext">
                   {part.before}
                   {part.before !== "" ? "\n" : ""}
-                  <span className={index === 0 ? "hb-files__removed" : "hb-files__added"}>{part.changed}</span>
+                  <span className={index === 0 ? "sp-files__removed" : "sp-files__added"}>{part.changed}</span>
                   {part.after !== "" ? "\n" : ""}
                   {part.after}
                 </pre>
@@ -59,7 +59,7 @@ export function FileEditorPane({ editing, changes, previewChanges, editorBusy, c
           </div>
         ) : (
           <TextArea
-            className="hb-files__code"
+            className="sp-files__code"
             data-modal-autofocus=""
             value={editing.text}
             onChange={(event) => onChangeText(event.target.value)}

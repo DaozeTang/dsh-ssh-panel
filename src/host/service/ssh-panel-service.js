@@ -1,5 +1,5 @@
 /**
- * The Harbor service state machine: instance state, domain boot and tool
+ * The SSH panel service state machine: instance state, domain boot and tool
  * registration. Behaviour lives in the concern mixins composed by index.js.
  */
 import { Service } from "@deepseek-ai/cordis";
@@ -21,7 +21,7 @@ import { registerStatusTools } from "../tools/status.js";
 import { profileDomainSpec, credentialDomainSpec, knownHostDomainSpec, settingsDomainSpec, loadSettingsRecord, normalizeFeatureSettings, SETTINGS_ROW_ID } from "./models.js";
 
 /** Shared instance state and the durable-domain boot sequence. */
-export class HarborServiceBase extends TypertRemoteService {
+export class SshPanelServiceBase extends TypertRemoteService {
   static inject = ["tools", "storageDomain", "credentials"];
 
   /** connectionId -> live connection record */
@@ -43,7 +43,7 @@ export class HarborServiceBase extends TypertRemoteService {
   operatorApprovals = new Map();
   /** batchId -> operator-selected batch exec task awaiting selection/execution. */
   batchTasks = new Map();
-  transferTasks = new TransferTasks({ journalPath: joinPath(homedir(), ".dsh", "harbor-transfer-journal.json") });
+  transferTasks = new TransferTasks({ journalPath: joinPath(homedir(), ".dsh", "ssh-panel-transfer-journal.json") });
 
   /**
    * The connection the agent's connection-less tool calls target, per DSH
@@ -71,13 +71,13 @@ export class HarborServiceBase extends TypertRemoteService {
   /**
    * Agent auto-connect switch: when true the agent may connect
    * saved SSH resources itself (ssh_connect_profile, and ssh_list shows the
-   * saved resources). Persisted in harbor_settings; default OFF.
+   * saved resources). Persisted in ssh_panel_settings; default OFF.
    */
   agentAutoConnect = false;
   /**
    * Global default execution policy ("standard" | "custom" | "allowAll") and
    * the custom tier's released deny-list category keys. Persisted in
-   * harbor_settings; the default keeps the historical behavior where every
+   * ssh_panel_settings; the default keeps the historical behavior where every
    * destructive pattern is held for the operator. Resource records may
    * override the tier per server; a session switch (execPolicySet) overrides
    * both in memory for one connection and never persists.
@@ -88,7 +88,7 @@ export class HarborServiceBase extends TypertRemoteService {
   /**
    * Last username the operator saved a server with; the panel prefills its
    * new-server form with it. Persisted
-   * in harbor_settings on every profileSave; null falls back to "root".
+   * in ssh_panel_settings on every profileSave; null falls back to "root".
    */
   defaultUsername = null;
   /**
@@ -102,7 +102,7 @@ export class HarborServiceBase extends TypertRemoteService {
   /**
    * Whether the plugin follows DSH's own Settings → Language ("true", the
    * default) or is pinned to the stored `language` value ("false", operator
-   * edit of harbor_settings.json). When false the host language is neither
+   * edit of ssh_panel_settings.json). When false the host language is neither
    * followed nor written back by the browser half.
    */
   autoApplySystemLanguage = true;
@@ -123,17 +123,17 @@ export class HarborServiceBase extends TypertRemoteService {
     const domain = await this.ctx.storageDomain.open(profileDomainSpec);
     this.profileTable = domain.table("profiles");
     this.groupTable = domain.table("groups");
-    this.ctx.effect(() => () => domain.close(), "harbor: profile domain close");
+    this.ctx.effect(() => () => domain.close(), "ssh-panel: profile domain close");
     const credentialDomain = await this.ctx.storageDomain.open(credentialDomainSpec);
     this.credentialTable = credentialDomain.table("credentials");
-    this.ctx.effect(() => () => credentialDomain.close(), "harbor: credential domain close");
+    this.ctx.effect(() => () => credentialDomain.close(), "ssh-panel: credential domain close");
     const knownHostDomain = await this.ctx.storageDomain.open(knownHostDomainSpec);
     this.knownHostTable = knownHostDomain.table("known_hosts");
     this.knownHosts = new KnownHosts(this.knownHostTable);
-    this.ctx.effect(() => () => knownHostDomain.close(), "harbor: known-host domain close");
+    this.ctx.effect(() => () => knownHostDomain.close(), "ssh-panel: known-host domain close");
     const settingsDomain = await this.ctx.storageDomain.open(settingsDomainSpec);
     this.settingsTable = settingsDomain.table("settings");
-    this.ctx.effect(() => () => settingsDomain.close(), "harbor: settings domain close");
+    this.ctx.effect(() => () => settingsDomain.close(), "ssh-panel: settings domain close");
     // Load the persisted operator switch; a missing row (first boot) keeps the
     // safe default off, and a read failure must not block service startup.
     try {
@@ -154,7 +154,7 @@ export class HarborServiceBase extends TypertRemoteService {
       // installs keep the auto-follow behaviour.
       this.autoApplySystemLanguage = loaded.autoApplySystemLanguage;
       // Materialize the default: the flag is an operator-editable field of
-      // harbor_settings.json, so a record that predates it must gain the
+      // ssh_panel_settings.json, so a record that predates it must gain the
       // explicit "true" on first load after the upgrade — otherwise the
       // settings file would never show the knob the operator can flip.
       if (settingsRecord.autoApplySystemLanguage === undefined) {
@@ -171,12 +171,12 @@ export class HarborServiceBase extends TypertRemoteService {
       // Keep booting on the safe defaults (auto-connect off, standard policy),
       // but never silently: an unreadable settings record used to look exactly
       // like "my settings were reset", with nothing written anywhere to explain it.
-      this.log(`Harbor settings could not be loaded, using defaults: ${error?.message ?? error}`);
+      this.log(`SSH panel settings could not be loaded, using defaults: ${error?.message ?? error}`);
     }
     const workspaceDomain = await this.ctx.storageDomain.open(remoteWorkspaceDomainSpec);
     this.remoteWorkspaceTable = workspaceDomain.table("workspaces");
     this.remoteWorkspaces = new RemoteWorkspaceStore(this.remoteWorkspaceTable);
-    this.ctx.effect(() => () => workspaceDomain.close(), "harbor: remote workspace domain close");
+    this.ctx.effect(() => () => workspaceDomain.close(), "ssh-panel: remote workspace domain close");
     this.registerTools(this.ctx);
     // The model must know which of its tools reach which filesystem. Announced
     // only for a bound workspace, so an ordinary local workspace keeps the
@@ -186,7 +186,7 @@ export class HarborServiceBase extends TypertRemoteService {
     // rules, because the host's own pty guidance describes local shells.
     this.ctx.inject(["systemPrompt"], (promptCtx) => {
       promptCtx.effect(() => promptCtx.systemPrompt.context({
-        name: "harbor:ssh-terminals",
+        name: "ssh-panel:ssh-terminals",
         order: promptCtx.systemPrompt.getContextOrder("WORKING_DIRECTORY") + 2,
         required: false,
         interpolate: false,
@@ -197,11 +197,11 @@ export class HarborServiceBase extends TypertRemoteService {
             return "";
           }
         }
-      }), "harbor: ssh terminal prompt");
+      }), "ssh-panel: ssh terminal prompt");
     });
     this.ctx.inject(["systemPrompt"], (promptCtx) => {
       promptCtx.effect(() => promptCtx.systemPrompt.context({
-        name: "harbor:remote-workspace",
+        name: "ssh-panel:remote-workspace",
         order: promptCtx.systemPrompt.getContextOrder("WORKING_DIRECTORY") + 1,
         required: false,
         interpolate: false,
@@ -212,7 +212,7 @@ export class HarborServiceBase extends TypertRemoteService {
             return "";
           }
         }
-      }), "harbor: remote workspace prompt");
+      }), "ssh-panel: remote workspace prompt");
     });
   }
 
@@ -297,7 +297,7 @@ export class HarborServiceBase extends TypertRemoteService {
   /**
    * Guidance for the host's persistent-terminal tools on SSH targets, plus the
    * live connection list to open one on. Empty while the official terminal
-   * registry does not serve Harbor (the Persistent terminals plugin is off),
+   * registry does not serve SSH panel (the Persistent terminals plugin is off),
    * so a composition without it keeps a clean prompt.
    * @param {object|undefined} session - the calling agent's Session.
    * @returns {string} prompt context, or an empty string.
@@ -305,7 +305,7 @@ export class HarborServiceBase extends TypertRemoteService {
   sshTerminalPromptText(session) {
     if (typeof this.sshTerminalBackendActive !== "function" || !this.sshTerminalBackendActive()) return "";
     const lines = [
-      "SSH terminals use the host's persistent-terminal tools. ssh_connect and ssh_connect_profile open THIS conversation's panel terminal on the new connection and show it in Harbor's side panel. That panel terminal is not a persistent-terminal registry session yet: when you need to type, first call terminal_open with type \"harbor-ssh\"; it reuses the same PTY unless the person has taken it over (then it opens a fresh shell) and returns the registry session id, which you then drive with terminal_send and terminal_read, terminal_signal to interrupt a foreground command, and terminal_close to remove it. Call terminal_open again only when you deliberately need another shell (for example after the person took over the existing terminal); cwd is ignored because the shell starts in its login directory. ssh_exec opens that panel terminal automatically when it is missing and mirrors its command and output into it. The person sees the same shell in the panel; after their first keystroke you can only read it. Harbor's destructive-command gate follows the conversation's DSH permission mode; a Harbor approval prompt is withdrawn after 120 seconds and the command is refused. Never type passwords or one-time codes into a terminal; ask the person to type them."
+      "SSH terminals use the host's persistent-terminal tools. ssh_connect and ssh_connect_profile open THIS conversation's panel terminal on the new connection and show it in the SSH panel. That panel terminal is not a persistent-terminal registry session yet: when you need to type, first call terminal_open with type \"ssh-panel\"; it reuses the same PTY unless the person has taken it over (then it opens a fresh shell) and returns the registry session id, which you then drive with terminal_send and terminal_read, terminal_signal to interrupt a foreground command, and terminal_close to remove it. Call terminal_open again only when you deliberately need another shell (for example after the person took over the existing terminal); cwd is ignored because the shell starts in its login directory. ssh_exec opens that panel terminal automatically when it is missing and mirrors its command and output into it. The person sees the same shell in the panel; after their first keystroke you can only read it. The SSH panel's destructive-command gate follows the conversation's DSH permission mode; its approval prompt is withdrawn after 120 seconds and the command is refused. Never type passwords or one-time codes into a terminal; ask the person to type them."
     ];
     const live = [...(this.connections ?? new Map()).values()].filter((connection) => !connection.dead && !connection.closing);
     const owner = normalizeOwner(this.terminalOwner?.({ session }) ?? null);

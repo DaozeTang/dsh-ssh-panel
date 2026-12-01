@@ -15,7 +15,7 @@ const kindOf = (implementation) => implementation?.constructor?.name ?? "Functio
 
 /**
  * @param {Array<object>} descriptors - DESCRIPTORS from descriptors.js.
- * @param {object} prototype - HarborService.prototype (mixin chain included).
+ * @param {object} prototype - SshPanelService.prototype (mixin chain included).
  * @returns {Array<{kind: "method", name: string, signature: string}>}
  */
 export function deriveMembers(descriptors, prototype) {

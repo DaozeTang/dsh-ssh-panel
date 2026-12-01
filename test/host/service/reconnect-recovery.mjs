@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { RECONNECT_MAX_ATTEMPTS } from "../../../src/host/service/constants.js";
 
 function fixture(connectClient) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.connectClient = connectClient;
   service.attachTransportHandlers = () => {};
   service.log = () => {};
@@ -33,7 +33,7 @@ test("connection list distinguishes a lost transport from a live one", async () 
 });
 
 test("an unexpected initial connection failure leaves no phantom connection", async () => {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.connections = new Map();
   service.connectClient = async () => { throw new TypeError("Client is not a constructor"); };
   const result = await service.connectInternal({ host: "example", port: 22, username: "user", auth: { password: "test" }, retries: 0 });
@@ -117,7 +117,7 @@ test("successful reconnect wakes waiters; timed-out waiters are removed", async 
 
 test("a transport that dies while the first host key is being stored is observed", async () => {
   const { EventEmitter } = await import("node:events");
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   const client = new EventEmitter();
   client.end = () => {};
   client.connect = () => { setImmediate(() => client.emit("ready")); };

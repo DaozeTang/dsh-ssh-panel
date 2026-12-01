@@ -7,14 +7,14 @@
 import assert from "node:assert/strict";
 import net from "node:net";
 import { readFileSync } from "node:fs";
-import HarborService from "../../../../src/index.js";
+import SshPanelService from "../../../../src/index.js";
 
 /** Real listeners started across sections; closed in the finally below. */
 const openServers = [];
 const services = [];
 
 function makeService() {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = { maxBufferBytes: 65536 };
   service.connections = new Map();
   service.sessions = new Map();
@@ -210,7 +210,7 @@ async function readExactly(stream, bytes) {
   client.destroy();
 }
 
-// ── 6. HarborTunnels list rendering must not shadow the i18n t() (#32 't2 is not a function') ──
+// ── 6. SSH panelTunnels list rendering must not shadow the i18n t() (#32 't2 is not a function') ──
 {
   const source = readFileSync(new URL("../../../../src/client/features/tunnels/tunnels-pane.jsx", import.meta.url), "utf8");
   assert.ok(!/\.map\(\(t\)/.test(source), "tunnel list map parameter must not be named t (shadows i18n t)");

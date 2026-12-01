@@ -10,7 +10,7 @@
  * "undefined".
  */
 import assert from "node:assert/strict";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 
 const IDENTITY = {
   probe: "ok",
@@ -34,7 +34,7 @@ const IDENTITY = {
 };
 
 function serviceWith(overrides = {}) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.terminalOwner = () => null;
   Object.assign(service, overrides);
   const tools = [];

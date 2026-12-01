@@ -21,7 +21,7 @@
 import { shellQuote } from "../policy/safety.js";
 
 /** Prefix that makes census lines distinguishable from shell noise. */
-export const CENSUS_MARKER = "__DSH_HARBOR_TTY_CENSUS_V1__";
+export const CENSUS_MARKER = "__DSH_SSH_PANEL_TTY_CENSUS_V1__";
 
 /** A tty path the remote may report for an interactive session. */
 const PTY_PATH = /^\/dev\/(?:pts\/\d+|tty\d+|ttys\d+)$/;

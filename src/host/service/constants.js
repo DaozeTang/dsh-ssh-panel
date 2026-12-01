@@ -1,5 +1,5 @@
 /**
- * Tunables and environment parsing for the Harbor host half.
+ * Tunables and environment parsing for the SSH panel host half.
  */
 export const MAX_BUFFER_BYTES = 2 * 1024 * 1024;
 export const MAX_COMMAND_OUTPUT_BYTES = 64 * 1024;
@@ -25,7 +25,7 @@ export const OPERATOR_APPROVAL_TTL_MS = 5 * 60 * 1000;
 // forever and routing every later exec through the interactive terminal.
 export const LOGIN_SHELL_PROBE_RETRY_MS = 60 * 1000;
 // A prompt the operator never answers must not suspend the tool call forever.
-// The approval itself has no host-side deadline in DSH, so Harbor owns one:
+// The approval itself has no host-side deadline in DSH, so SSH panel owns one:
 // when it fires the request settles as cancelled, the DSH client card is
 // withdrawn, and the model receives a definite denial instead of a hung turn.
 export const OPERATOR_APPROVAL_TIMEOUT_MS = 2 * 60 * 1000;
@@ -88,7 +88,7 @@ export const STREAM_HEARTBEAT_MS = 15000;
 // (webserver/authorize) BEFORE the handler runs, so the handler itself carries
 // no admission code. Raw bytes on the wire — no base64 envelope, and no
 // whole-file buffering on either side of the ssh2 SFTP streams.
-export const STREAM_ROUTE_PREFIX = "/harbor/stream";
+export const STREAM_ROUTE_PREFIX = "/ssh-panel/stream";
 export const STREAM_HIGH_WATER_MARK = 256 * 1024;
 // Zombie-upload bound: a paused request cannot observe the client's FIN while
 // unread body bytes precede it (Node reports request close only after the body

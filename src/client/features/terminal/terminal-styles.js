@@ -8,7 +8,7 @@
  */
 import XTERM_CSS from "@xterm/xterm/css/xterm.css";
 
-const ID = "dsh-harbor-xterm";
+const ID = "dsh-ssh-panel-xterm";
 
 export function installXtermStyles(doc = globalThis.document) {
   if (doc === undefined || doc === null) return;

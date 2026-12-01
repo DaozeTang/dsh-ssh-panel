@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import HarborService from "../../src/index.js";
+import SshPanelService from "../../src/index.js";
 
 async function until(predicate, label) {
   for (let attempt = 0; attempt < 400; attempt += 1) {
@@ -38,7 +38,7 @@ function fixture() {
   const destination = join(localRoot, "keep.txt");
   writeFileSync(destination, "precious");
   const source = new PassThrough();
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.resolveConnection = () => ({ ok: true, connectionId: "c1", connection: { id: "c1", dead: false, closing: false } });
   const raw = {
     stat(_path, callback) { callback(null, { mode: 0o040000 }); },

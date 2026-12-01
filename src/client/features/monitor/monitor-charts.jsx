@@ -19,8 +19,8 @@ import { formatPercent, sparklinePoints, usageTone } from "./metrics-format.js";
  */
 export function Sparkline({ values, max = null, height = 20, label, className }) {
   const points = sparklinePoints(values, 100, height, max);
-  const root = className === undefined ? "hb-spark" : "hb-spark " + className;
-  if (points === "") return <div className={root + " hb-spark--empty"} aria-hidden="true" />;
+  const root = className === undefined ? "sp-spark" : "sp-spark " + className;
+  if (points === "") return <div className={root + " sp-spark--empty"} aria-hidden="true" />;
   const area = points + " 100," + height + " 0," + height;
   return (
     <svg
@@ -30,9 +30,9 @@ export function Sparkline({ values, max = null, height = 20, label, className })
       role="img"
       aria-label={label}
     >
-      <polygon className="hb-spark__area" points={area} />
+      <polygon className="sp-spark__area" points={area} />
       <polyline
-        className="hb-spark__line"
+        className="sp-spark__line"
         points={points}
         fill="none"
         strokeWidth="1.5"
@@ -49,13 +49,13 @@ export function CoreBars({ values }) {
   if (!Array.isArray(values) || values.length === 0) return null;
   return (
     // The count is what lets the stylesheet keep the gap-to-bar ratio bounded;
-    // without it a 128-core row overflows the card (see .hb-cores).
-    <div className="hb-cores" role="list" aria-label={t("每核占用")} style={{ "--hb-core-count": String(values.length) }}>
+    // without it a 128-core row overflows the card (see .sp-cores).
+    <div className="sp-cores" role="list" aria-label={t("每核占用")} style={{ "--sp-core-count": String(values.length) }}>
       {values.map((value, index) => {
         const percent = typeof value === "number" ? Math.max(0, Math.min(100, value)) : 0;
         return (
-          <span key={index} role="listitem" className="hb-core" title={t("核心") + " " + index + " · " + formatPercent(value)}>
-            <span className={"hb-core__fill hb-core--" + usageTone(value)} style={{ height: percent + "%" }} />
+          <span key={index} role="listitem" className="sp-core" title={t("核心") + " " + index + " · " + formatPercent(value)}>
+            <span className={"sp-core__fill sp-core--" + usageTone(value)} style={{ height: percent + "%" }} />
           </span>
         );
       })}
@@ -66,9 +66,9 @@ export function CoreBars({ values }) {
 /** A compact label/value line; the value may be mono data or prose. */
 export function Stat({ label, value, mono = false, title }) {
   return (
-    <div className="hb-stat" title={title}>
-      <span className="hb-stat__label">{label}</span>
-      <span className={"hb-stat__value" + (mono ? " hb-mono" : "")}>{value}</span>
+    <div className="sp-stat" title={title}>
+      <span className="sp-stat__label">{label}</span>
+      <span className={"sp-stat__value" + (mono ? " sp-mono" : "")}>{value}</span>
     </div>
   );
 }

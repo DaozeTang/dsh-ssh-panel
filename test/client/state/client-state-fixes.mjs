@@ -7,41 +7,41 @@ const read = (path) => readFile(new URL(`../../../${path}`, import.meta.url), "u
 // transport can be disconnected, otherwise a five-second-old snapshot can kill
 // another conversation's terminal.
 {
-  const panel = await read("src/client/shell/HarborPanel.jsx");
+  const panel = await read("src/client/shell/SshPanel.jsx");
   assert.match(
     panel,
     /const latest = await api\.list\(sessionId\);\s*connection = latest\?\.connections\?\.find/,
-    "HarborPanel.jsx: close-tab re-reads the host list before closeTabAction"
+    "SshPanel.jsx: close-tab re-reads the host list before closeTabAction"
   );
   assert.ok(
     panel.indexOf("await api.list(sessionId)") < panel.indexOf("closeTabAction(connection, sessionId)"),
-    "HarborPanel.jsx: the fresh list is read before the close action is chosen"
+    "SshPanel.jsx: the fresh list is read before the close action is chosen"
   );
 }
 
 // The settings page owns no pane: it must not write its session-less listing
 // into the shared connection store.
 {
-  const resources = await read("src/client/features/resources/HarborResources.jsx");
-  assert.doesNotMatch(resources, /harborUiSetConnections\(/, "HarborResources.jsx: settings cannot clobber the pane's connection list");
+  const resources = await read("src/client/features/resources/SshPanelResources.jsx");
+  assert.doesNotMatch(resources, /sshPanelUiSetConnections\(/, "SshPanelResources.jsx: settings cannot clobber the pane's connection list");
 }
 
 // Favorites resolve their key from the pane's connection on first render; no
 // async list call may sit between the click and the write.
 {
-  const files = await read("src/client/features/files/HarborFiles.jsx");
+  const files = await read("src/client/features/files/SshPanelFiles.jsx");
   const transfers = await read("src/client/features/files/hooks/useTransfers.js");
-  assert.match(files, /const favoritesStorageKey = favoritesKey\(connection\)/, "HarborFiles.jsx: favorites key is synchronous");
-  assert.doesNotMatch(files, /setFavoritesStorageKey/, "HarborFiles.jsx: no late favorite-key state");
-  assert.match(files, /initialPathRef/, "HarborFiles.jsx: the mount path is captured once");
+  assert.match(files, /const favoritesStorageKey = favoritesKey\(connection\)/, "SshPanelFiles.jsx: favorites key is synchronous");
+  assert.doesNotMatch(files, /setFavoritesStorageKey/, "SshPanelFiles.jsx: no late favorite-key state");
+  assert.match(files, /initialPathRef/, "SshPanelFiles.jsx: the mount path is captured once");
   assert.match(transfers, /if \(!active \|\| !connectionId/, "useTransfers.js: transfer polling is gated by the active view");
 }
 
 // The keep-alive panes only poll while their view is visible.
 {
-  const panel = await read("src/client/shell/HarborPanel.jsx");
-  assert.match(panel, /<HarborFiles[\s\S]{0,200}active=\{view === "files"\}/, "HarborPanel.jsx: files polling follows the active view");
-  assert.match(panel, /<TunnelsPane[^>]*active=\{view === "tunnels"\}/, "HarborPanel.jsx: tunnel polling follows the active view");
+  const panel = await read("src/client/shell/SshPanel.jsx");
+  assert.match(panel, /<SshPanelFiles[\s\S]{0,200}active=\{view === "files"\}/, "SshPanel.jsx: files polling follows the active view");
+  assert.match(panel, /<TunnelsPane[^>]*active=\{view === "tunnels"\}/, "SshPanel.jsx: tunnel polling follows the active view");
   const tunnels = await read("src/client/features/tunnels/tunnels-pane.jsx");
   assert.match(tunnels, /if \(!connectionId \|\| !active\) return undefined/, "tunnels-pane.jsx: inactive panes do not poll");
   assert.match(tunnels, /loadSeq\.current/, "tunnels-pane.jsx: a stale list cannot commit to a new connection");
@@ -53,23 +53,23 @@ const read = (path) => readFile(new URL(`../../../${path}`, import.meta.url), "u
 // the five-second poll had not run yet: the pane showed "no terminal" right
 // after a connect that had just succeeded.
 {
-  const panel = await read("src/client/shell/HarborPanel.jsx");
+  const panel = await read("src/client/shell/SshPanel.jsx");
   assert.match(
     panel,
     /onConnected=\{\(connectionId\) => \{[\s\S]{0,400}?void refreshConnections\(api, sessionId\);/,
-    "HarborPanel.jsx: the connect dialog refreshes the connection list"
+    "SshPanel.jsx: the connect dialog refreshes the connection list"
   );
 
   // A poll that failed once used to leave its message on screen forever: the
   // next successful list arrives five seconds later and nothing removed it.
   assert.match(
     panel,
-    /if \(getHarborUiSnapshot\(\)\.error === listErrorShown\) harborUiSetError\(null\);/,
-    "HarborPanel.jsx: a successful poll clears the message it wrote"
+    /if \(getSshPanelUiSnapshot\(\)\.error === listErrorShown\) sshPanelUiSetError\(null\);/,
+    "SshPanel.jsx: a successful poll clears the message it wrote"
   );
   assert.ok(
-    panel.indexOf("let listErrorShown = null;") < panel.indexOf("getHarborUiSnapshot().error === listErrorShown"),
-    "HarborPanel.jsx: the poll's own message is tracked, so a newer error is never cleared"
+    panel.indexOf("let listErrorShown = null;") < panel.indexOf("getSshPanelUiSnapshot().error === listErrorShown"),
+    "SshPanel.jsx: the poll's own message is tracked, so a newer error is never cleared"
   );
 }
 
@@ -77,13 +77,13 @@ const read = (path) => readFile(new URL(`../../../${path}`, import.meta.url), "u
 // and a subsystem that failed while the transport was reconnecting left the
 // pane without delete/rename/mkdir/editor for the rest of the connection.
 {
-  const files = await read("src/client/features/files/HarborFiles.jsx");
+  const files = await read("src/client/features/files/SshPanelFiles.jsx");
   const scpPane = await read("src/client/features/files/scp-pane.jsx");
-  assert.match(files, /const retrySftp = \(\) => \{/, "HarborFiles.jsx: the SCP notice offers a retry");
+  assert.match(files, /const retrySftp = \(\) => \{/, "SshPanelFiles.jsx: the SCP notice offers a retry");
   // The retry re-runs the opening sequence (which resolves the login home),
   // instead of reloading a fixed "/" — the home lookup is exactly what may have
   // failed while the transport was reconnecting.
-  assert.match(files, /setTransferMode\("sftp"\);\s*setScpReason\(""\);[\s\S]{0,200}?void start\(\);/, "HarborFiles.jsx: the retry leaves SCP mode and re-runs the opening sequence");
+  assert.match(files, /setTransferMode\("sftp"\);\s*setScpReason\(""\);[\s\S]{0,200}?void start\(\);/, "SshPanelFiles.jsx: the retry leaves SCP mode and re-runs the opening sequence");
   assert.match(scpPane, /onClick=\{retrySftp\}/, "scp-pane.jsx: the retry is wired to the notice");
 }
 
@@ -104,22 +104,22 @@ const read = (path) => readFile(new URL(`../../../${path}`, import.meta.url), "u
 
 // Panes and the tab strips implement the patterns their ARIA roles promise.
 {
-  const panel = await read("src/client/shell/HarborPanel.jsx");
+  const panel = await read("src/client/shell/SshPanel.jsx");
   assert.match(
     panel,
     /componentDidUpdate\(previous\) \{\s*if \(this\.state\.error !== null && previous\.resetKey !== this\.props\.resetKey\) this\.reset\(\);/,
-    "HarborPanel.jsx: a crashed pane retries when the view or server changes"
+    "SshPanel.jsx: a crashed pane retries when the view or server changes"
   );
-  assert.match(panel, /onClick=\{\(\) => this\.reset\(\)\}/, "HarborPanel.jsx: the error card offers a retry");
-  assert.match(panel, /tabIndex=\{isActive \? 0 : -1\}/, "HarborPanel.jsx: server tabs use a roving tab order");
-  assert.match(panel, /onKeyDown=\{onServerStripKeyDown\}/, "HarborPanel.jsx: arrow keys move between server tabs");
+  assert.match(panel, /onClick=\{\(\) => this\.reset\(\)\}/, "SshPanel.jsx: the error card offers a retry");
+  assert.match(panel, /tabIndex=\{isActive \? 0 : -1\}/, "SshPanel.jsx: server tabs use a roving tab order");
+  assert.match(panel, /onKeyDown=\{onServerStripKeyDown\}/, "SshPanel.jsx: arrow keys move between server tabs");
   assert.match(
     panel,
-    /<\/button>\s*<button\s+type="button"\s+className="hb-server__close"/,
-    "HarborPanel.jsx: the close control is a sibling of the tab, not a button inside role=tab"
+    /<\/button>\s*<button\s+type="button"\s+className="sp-server__close"/,
+    "SshPanel.jsx: the close control is a sibling of the tab, not a button inside role=tab"
   );
-  assert.match(panel, /shown=\{view === "snippets"\}/, "HarborPanel.jsx: the snippets view learns when it is on screen");
-  assert.match(panel, /pendingBatchRef\.current > 0 \? 1000 : 4000/, "HarborPanel.jsx: the batch poll slows down when nothing waits");
+  assert.match(panel, /shown=\{view === "snippets"\}/, "SshPanel.jsx: the snippets view learns when it is on screen");
+  assert.match(panel, /pendingBatchRef\.current > 0 \? 1000 : 4000/, "SshPanel.jsx: the batch poll slows down when nothing waits");
 
   const snippets = await read("src/client/features/snippets/snippets-view.jsx");
   assert.match(snippets, /if \(!shown\) return undefined;/, "snippets-view.jsx: autofocus waits until the tab is visible");
@@ -133,11 +133,11 @@ const read = (path) => readFile(new URL(`../../../${path}`, import.meta.url), "u
 // until the five-second status poll catches up: the live 连接 button opened a
 // second SSH connection (profileConnect does not reuse by default).
 {
-  const resources = await read("src/client/features/resources/HarborResources.jsx");
+  const resources = await read("src/client/features/resources/SshPanelResources.jsx");
   assert.match(
     resources,
     /setConnectedProfiles\(\(current\) => \{\s*const next = new Set\(current \?\? \[\]\);\s*next\.add\(profile\.profileId\);/,
-    "HarborResources.jsx: a successful connect marks the row connected immediately"
+    "SshPanelResources.jsx: a successful connect marks the row connected immediately"
   );
 }
 

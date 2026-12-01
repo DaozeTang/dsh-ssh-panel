@@ -247,7 +247,7 @@ export const withTransfers = (Base) => class extends Base {
       // A failed commit must not leave the task permanently uncancellable.
       task.committing = false;
       tasks.prune();
-      try { await tasks.persist(); } catch (error) { try { console.warn("[dsh-harbor] Could not save transfer journal:", error.message); } catch {} }
+      try { await tasks.persist(); } catch (error) { try { console.warn("[dsh-ssh-panel] Could not save transfer journal:", error.message); } catch {} }
       tasks.releaseIfIdle();
     }
   }

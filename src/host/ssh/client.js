@@ -20,7 +20,7 @@
 import { createRequire } from "node:module";
 
 /** Anchored at this module so ssh2 resolves from the plugin's own install. */
-const requireFromHarbor = createRequire(import.meta.url);
+const requireFromSshPanel = createRequire(import.meta.url);
 
 /**
  * The Client constructor carried by one ssh2 export object.
@@ -43,17 +43,17 @@ function clientOf(ssh2) {
  * @returns The ssh2 Client class.
  * @throws TypeError naming the real problem when ssh2 (or its Client) is missing.
  */
-export function resolveSsh2Client(load = requireFromHarbor) {
+export function resolveSsh2Client(load = requireFromSshPanel) {
   let ssh2;
   try {
     ssh2 = load("ssh2");
   } catch (error) {
     const detail = error?.message === void 0 ? String(error) : error.message;
-    throw new TypeError(`harbor: ssh2 could not be loaded from this installation (${detail})`);
+    throw new TypeError(`ssh-panel: ssh2 could not be loaded from this installation (${detail})`);
   }
   const Client = clientOf(ssh2);
   if (Client === undefined) {
-    throw new TypeError("harbor: the installed ssh2 package carries no Client constructor; reinstall dsh-harbor so its ssh2 dependency is complete");
+    throw new TypeError("ssh-panel: the installed ssh2 package carries no Client constructor; reinstall dsh-ssh-panel so its ssh2 dependency is complete");
   }
   return Client;
 }
@@ -63,7 +63,7 @@ export function resolveSsh2Client(load = requireFromHarbor) {
  * @param load Loader used to read the ssh2 package; overridable for tests.
  * @returns A fresh ssh2 Client instance.
  */
-export function createSsh2Client(load = requireFromHarbor) {
+export function createSsh2Client(load = requireFromSshPanel) {
   const Client = resolveSsh2Client(load);
   return new Client();
 }

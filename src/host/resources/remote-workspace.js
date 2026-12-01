@@ -44,7 +44,7 @@ export const remoteWorkspaceRecordSchema = z.object({
 });
 
 export const remoteWorkspaceDomainSpec = defineDomain({
-  name: "harbor_workspaces",
+  name: "ssh_panel_workspaces",
   version: 1,
   tables: { workspaces: domainTable(remoteWorkspaceRecordSchema) }
 });
@@ -190,7 +190,7 @@ export function remoteWorkspacePromptText(fact) {
   if (typeof workspacePath !== "string" || typeof remotePath !== "string") return "";
   const where = relative === undefined || relative === "" ? remotePath : posix.join(remotePath, relative);
   const lines = [
-    `Remote workspace (dsh-harbor): the working directory ${JSON.stringify(workspacePath)} is a workspace identity only.`,
+    `Remote workspace (dsh-ssh-panel): the working directory ${JSON.stringify(workspacePath)} is a workspace identity only.`,
     `- The project's files live on ${resourceName} (${username}@${host}:${port}) under ${JSON.stringify(remotePath)}; the current directory there is ${JSON.stringify(where)}.`,
     `- Read, write, list, create and rename files with the sftp_* tools. A relative path resolves under ${JSON.stringify(remotePath)}; an absolute path must also stay inside it, and the sftp_* tools default to this server when connection_id is omitted.`,
     `- Run commands with ssh_exec (or the SSH panel terminal). The native bash/terminal tools run on the operator's machine, not on ${host}.`,

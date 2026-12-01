@@ -328,7 +328,7 @@ export function exportScheme(settings, theme) {
   const background = typeof rawBg === "string" && HEX6.test(rawBg) ? rawBg.toLowerCase() : DEFAULT_BACKGROUNDS[t];
   return JSON.stringify(
     {
-      format: "dsh-harbor.color-scheme",
+      format: "dsh-ssh-panel.color-scheme",
       version: 2,
       theme: t,
       background,
@@ -344,7 +344,7 @@ export function parseSchemeBackup(text) {
   if (typeof text !== "string" || text.length > 1024 * 1024) throw new Error("invalid-backup");
   let value;
   try { value = JSON.parse(text); } catch { throw new Error("invalid-backup"); }
-  if (!value || value.format !== "dsh-harbor.color-scheme" || value.version !== 2
+  if (!value || value.format !== "dsh-ssh-panel.color-scheme" || value.version !== 2
     || !["dark", "light"].includes(value.theme) || typeof value.background !== "string"
     || !HEX6.test(value.background) || !Array.isArray(value.entries) || value.entries.length > MAX_SCHEME_ENTRIES) throw new Error("invalid-backup");
   const entries = normalizeScheme(value.entries);

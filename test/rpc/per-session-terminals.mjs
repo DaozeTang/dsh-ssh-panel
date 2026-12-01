@@ -9,13 +9,13 @@
  * (adoption of an anonymous terminal) and the wire schemas the panel reads.
  */
 import assert from "node:assert/strict";
-import HarborService from "../../src/index.js";
+import SshPanelService from "../../src/index.js";
 import { listResultSchema, openSessionResultSchema } from "../../src/rpc/schemas.js";
 
 const PROFILE_ID = "11111111-1111-1111-1111-111111111111";
 
 function makeService() {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = { maxBufferBytes: 65536, maxCommandOutputBytes: 65536, defaultReadTimeoutMs: 20 };
   service.connections = new Map();
   service.sessions = new Map();

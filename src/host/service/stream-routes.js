@@ -1,5 +1,5 @@
 /**
- * Plain-HTTP byte routes for streaming downloads and uploads (/harbor/stream).
+ * Plain-HTTP byte routes for streaming downloads and uploads (/ssh-panel/stream).
  */
 import { hashTransferStream } from "../files/transfer-tasks.js";
 import { replaceRemoteFile, siblingTempPath } from "../files/sftp-write.js";
@@ -17,7 +17,7 @@ import { STREAM_ROUTE_PREFIX, STREAM_HIGH_WATER_MARK, STREAM_IDLE_TIMEOUT_MS } f
  * threw on every request and made the whole byte plane answer HTTP 400 before
  * a single byte moved.
  *
- * @param {{handleStreamRoute: Function}} service - the Harbor service.
+ * @param {{handleStreamRoute: Function}} service - the SSH panel service.
  * @returns the prefix route registration consumed by `webServer.register`.
  */
 export function streamRouteDescriptor(service) {
@@ -176,7 +176,7 @@ export const withStreamRoutes = (Base) => class extends Base {
     }
   }
 
-  /** GET /harbor/stream/file?connectionId&path — unbounded raw-byte download. */
+  /** GET /ssh-panel/stream/file?connectionId&path — unbounded raw-byte download. */
   async streamDownloadFile(req, res, url, connectionId) {
     const remotePath = url.searchParams.get("path");
     if (remotePath === null || remotePath === "") {
@@ -249,7 +249,7 @@ export const withStreamRoutes = (Base) => class extends Base {
     res.on("close", destroy);
     stream.on("error", (error) => {
       destroy();
-      this.ctx.logger.warn(new Error(`harbor stream download failed: ${remotePath}: ${error.message}`));
+      this.ctx.logger.warn(new Error(`ssh-panel stream download failed: ${remotePath}: ${error.message}`));
       // Headers already out: a truncated body is the only honest failure left.
       if (!res.writableEnded) res.destroy();
     });
@@ -257,7 +257,7 @@ export const withStreamRoutes = (Base) => class extends Base {
   }
 
   /**
-   * PUT /harbor/stream/file?connectionId&path[&overwrite=false][&onCancel=keep]
+   * PUT /ssh-panel/stream/file?connectionId&path[&overwrite=false][&onCancel=keep]
    * — unbounded raw-byte upload with OS-level backpressure. Cancel = request
    * socket closing before the body ends: destroy the temporary SFTP stream
    * and remove only that temporary file. The destination is replaced only

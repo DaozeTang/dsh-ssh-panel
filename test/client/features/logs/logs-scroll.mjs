@@ -19,14 +19,14 @@ const source = await readFile(new URL("../../../../src/client/features/logs/logs
 // ── the reader owns the scroll ─────────────────────────────────────────────
 const reader = source.match(/<div\s+ref=\{bodyRef\}[\s\S]{0,400}?>/)?.[0] ?? "";
 assert.notEqual(reader, "", "the log text renders into the element the scroll bookkeeping points at");
-assert.match(reader, /className="hb-scroll hb-mono"/, "the reader keeps the shared scrollbar styling");
+assert.match(reader, /className="sp-scroll sp-mono"/, "the reader keeps the shared scrollbar styling");
 assert.match(reader, /flex: 1/, "the reader takes the pane's slack height");
 assert.match(reader, /minHeight: 0/, "the reader may shrink below its content");
 assert.match(reader, /overflow: "auto"/, "the reader scrolls instead of spilling under the load-more footer");
 assert.match(reader, /whiteSpace: "pre-wrap"/, "long lines still wrap instead of scrolling sideways");
 
 // ── the capped hit strip scrolls too ──────────────────────────────────────
-const hits = source.match(/<div className="hb-scroll" style=\{\{[^}]*maxHeight: 140[^}]*\}\}>/)?.[0] ?? "";
+const hits = source.match(/<div className="sp-scroll" style=\{\{[^}]*maxHeight: 140[^}]*\}\}>/)?.[0] ?? "";
 assert.notEqual(hits, "", "search results stay in a capped strip above the reader");
 assert.match(hits, /overflow: "auto"/, "a strip capped by max-height needs its own overflow");
 
