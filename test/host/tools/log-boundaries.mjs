@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { registerSessionLogTools } from "../../../src/host/tools/session-log.js";
 
 async function fixture(body, fn) {
   const dir = await mkdtemp(join(tmpdir(), "dsh-log-boundary-"));
-  const service = Object.create(HarborService.prototype); service.config = { sessionLogEnabled: true, sessionLogDir: dir }; service.ctx = {};
+  const service = Object.create(SshPanelService.prototype); service.config = { sessionLogEnabled: true, sessionLogDir: dir }; service.ctx = {};
   const store = service.sessionLogStore();
   try {
     await store.begin({ sessionId: "one" }); if (body) store.append("one", body); await store.end("one");

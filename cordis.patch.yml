@@ -1,16 +1,16 @@
-# Harbor bundle patch — registers the workbench entry in a dsh profile.
-# Install with: dsh plugin --profile web add dsh-harbor
+# SSH panel bundle patch — registers the sidebar entry in a dsh profile.
+# Install with: dsh plugin --profile web add dsh-ssh-panel
 #
-# The second row mounts Harbor's SSH terminal backend inside the official
+# The second row mounts the SSH panel's SSH terminal backend inside the official
 # Persistent terminals group. That group isolates `terminals`, so a sibling
 # profile row cannot see the registry the official terminal_* tools use;
-# inserting here is what lets terminal_open({type:'harbor-ssh'}) reach Harbor's
+# inserting here is what lets terminal_open({type:'ssh-panel'}) reach the SSH panel's
 # SSH PTY. When the group is absent the row is skipped with a warning and the
-# rest of Harbor keeps working.
+# rest of the panel keeps working.
 - insert:
-    - id: harbor
-      name: 'dsh-harbor'
+    - id: ssh-panel
+      name: 'dsh-ssh-panel'
 - id: optional-persistent-terminals
   insert:
-    - id: harbor-ssh-terminal
-      name: 'dsh-harbor/terminal-backend'
+    - id: ssh-panel-terminal
+      name: 'dsh-ssh-panel/terminal-backend'

@@ -8,7 +8,7 @@ export function FeatureSwitchesCard({ featureSettings, featureSaving, onSaveFeat
         {featureSettings?.features ? (
           <>
             <Section title={t("对话中的 AI 工具")}>
-              <div className="hb-quiet">{t("AI 在对话里可调用的插件工具。")}</div>
+              <div className="sp-quiet">{t("AI 在对话里可调用的插件工具。")}</div>
               {[
                 ["tunnelTools", t("端口转发工具"), t("建立与查看端口转发")],
                 ["logTools", t("会话日志工具"), t("读取与检索终端会话日志")],
@@ -16,11 +16,11 @@ export function FeatureSwitchesCard({ featureSettings, featureSaving, onSaveFeat
               ].map(([key, label, hint]) => (
                 <Row
                   key={key}
-                  title={<label className="hb-settings-toggle" htmlFor={"harbor-feature-" + key}>{label}</label>}
+                  title={<label className="sp-settings-toggle" htmlFor={"ssh-panel-feature-" + key}>{label}</label>}
                   meta={hint}
                   actions={
                     <Switch
-                      id={"harbor-feature-" + key}
+                      id={"ssh-panel-feature-" + key}
                       checked={featureSettings.features[key] !== false}
                       disabled={featureSaving}
                       onChange={(value) => onSaveFeature(key, value)}
@@ -36,9 +36,9 @@ export function FeatureSwitchesCard({ featureSettings, featureSaving, onSaveFeat
                 </Notice>
               </div>
             </Section>
-            <hr className="hb-hr" />
+            <hr className="sp-hr" />
             <Section title={t("右侧面板标签")}>
-              <div className="hb-quiet">{t("勾选要显示的标签，保存后立即生效。")}</div>
+              <div className="sp-quiet">{t("勾选要显示的标签，保存后立即生效。")}</div>
               {[
                 ["showMonitor", t("状态")],
                 ["showTunnels", t("转发")],
@@ -47,10 +47,10 @@ export function FeatureSwitchesCard({ featureSettings, featureSaving, onSaveFeat
               ].map(([key, label]) => (
                 <Row
                   key={key}
-                  title={<label className="hb-settings-toggle" htmlFor={"harbor-feature-" + key}>{label}</label>}
+                  title={<label className="sp-settings-toggle" htmlFor={"ssh-panel-feature-" + key}>{label}</label>}
                   actions={
                     <Switch
-                      id={"harbor-feature-" + key}
+                      id={"ssh-panel-feature-" + key}
                       checked={featureSettings.features[key] !== false}
                       disabled={featureSaving}
                       onChange={(value) => onSaveFeature(key, value)}

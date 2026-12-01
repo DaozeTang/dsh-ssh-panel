@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import HarborService from "../../src/index.js";
+import SshPanelService from "../../src/index.js";
 
-const service = Object.create(HarborService.prototype);
+const service = Object.create(SshPanelService.prototype);
 service.config = { maxCommandOutputBytes: 128 };
 service.batchTasks = new Map();
 
@@ -40,7 +40,7 @@ service.batchTasks = new Map();
 
 // ── pending-task cap ──
 {
-  const capped = Object.create(HarborService.prototype);
+  const capped = Object.create(SshPanelService.prototype);
   capped.config = { maxCommandOutputBytes: 128 };
   capped.batchTasks = new Map();
   for (let index = 0; index < 50; index += 1) {
@@ -133,7 +133,7 @@ service.batchTasks = new Map();
 // non-success rows in the table were the ones with an empty label: the
 // operator could see that a target failed but not which saved resource it was.
 {
-  const identityService = Object.create(HarborService.prototype);
+  const identityService = Object.create(SshPanelService.prototype);
   identityService.config = { maxCommandOutputBytes: 128 };
   identityService.batchTasks = new Map();
   identityService.requireProfileTable = () => new Map([

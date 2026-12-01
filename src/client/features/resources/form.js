@@ -6,7 +6,7 @@
  */
 import { t } from "../../../i18n/core.js";
 
-const LEGACY_PROFILES_KEY = "dsh-harbor.server-profiles.v1";
+const LEGACY_PROFILES_KEY = "dsh-ssh-panel.server-profiles.v1";
 
 // Evaluated per render: a module-level object would freeze the labels in
 // whatever language was active at import time.

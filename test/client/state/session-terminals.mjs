@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { closeTabAction, hasOwnTerminal, resolvePaneTerminal } from "../../../src/client/state/session-terminals.js";
-import { HarborApi } from "../../../src/client/core/api.js";
+import { SshPanelApi } from "../../../src/client/core/api.js";
 
 const connection = (terminals, sessions = terminals.map((terminal) => terminal.sessionId)) => ({
   connectionId: "c1",
@@ -95,10 +95,10 @@ const connection = (terminals, sessions = terminals.map((terminal) => terminal.s
   assert.equal(closeTabAction(legacy, "conv-a"), "disconnect", "an older host's single terminal is still the whole connection");
 }
 
-// ── HarborApi: the conversation id rides on the request ────────────────────
+// ── SshPanelApi: the conversation id rides on the request ────────────────────
 {
   const calls = [];
-  const api = new HarborApi(() => ({
+  const api = new SshPanelApi(() => ({
     list: async (request) => { calls.push(["list", request]); return { ok: true, value: { ok: true, value: { connections: [], activeConnectionId: null } } }; },
     openSession: async (request) => { calls.push(["openSession", request]); return { ok: true, value: { ok: true, value: { sessionId: "s1", connectionId: "c1", cols: 100, rows: 30, alive: true, ownerSessionId: "conv-a", reused: false } } }; },
     selectConnection: async (request) => { calls.push(["selectConnection", request]); return { ok: true, value: { ok: true, value: { activeConnectionId: "c1" } } }; },

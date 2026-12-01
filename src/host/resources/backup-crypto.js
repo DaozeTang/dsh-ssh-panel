@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes, scrypt as scryptCallback
 import { promisify } from "node:util";
 
 const scrypt = promisify(scryptCallback);
-const AAD = Buffer.from("dsh-harbor/ssh-resource-backup/v1", "utf8");
+const AAD = Buffer.from("dsh-ssh-panel/ssh-resource-backup/v1", "utf8");
 const MAX_ARCHIVE_BYTES = 32 * 1024 * 1024;
 const SCRYPT = Object.freeze({ N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
 
@@ -29,7 +29,7 @@ export async function encryptResourceBackup(payload, password) {
     const cipher = createCipheriv("aes-256-gcm", key, iv);
     cipher.setAAD(AAD);
     const ciphertext = Buffer.concat([cipher.update(plain), cipher.final()]);
-    return JSON.stringify({ format: "dsh-harbor-resource-backup", version: 1, kdf: "scrypt-32768-8-1", cipher: "aes-256-gcm", salt: salt.toString("base64"), iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64"), ciphertext: ciphertext.toString("base64") });
+    return JSON.stringify({ format: "dsh-ssh-panel-resource-backup", version: 1, kdf: "scrypt-32768-8-1", cipher: "aes-256-gcm", salt: salt.toString("base64"), iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64"), ciphertext: ciphertext.toString("base64") });
   } finally { key.fill(0); plain.fill(0); }
 }
 
@@ -38,7 +38,7 @@ export async function decryptResourceBackup(archive, password) {
   if (typeof archive !== "string" || Buffer.byteLength(archive, "utf8") > MAX_ARCHIVE_BYTES * 2) throw new Error("Invalid backup format");
   let data;
   try { data = JSON.parse(archive); } catch { throw new Error("Invalid backup format"); }
-  if (!data || data.format !== "dsh-harbor-resource-backup" || data.version !== 1 || data.kdf !== "scrypt-32768-8-1" || data.cipher !== "aes-256-gcm") throw new Error("Invalid backup format");
+  if (!data || data.format !== "dsh-ssh-panel-resource-backup" || data.version !== 1 || data.kdf !== "scrypt-32768-8-1" || data.cipher !== "aes-256-gcm") throw new Error("Invalid backup format");
   const salt = decode(data.salt, 16), iv = decode(data.iv, 12), tag = decode(data.tag, 16), ciphertext = decode(data.ciphertext);
   if (ciphertext.length > MAX_ARCHIVE_BYTES) throw new Error("Invalid backup format");
   const key = await scrypt(password, salt, 32, SCRYPT);

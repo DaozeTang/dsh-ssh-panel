@@ -4,7 +4,7 @@
 
 ## 快速上手
 
-1. **打开工作台**：任意会话右上角的终端图标 → 出现「Harbor」标签。它与内置「文件」标签并排，宽度、分栏、全屏都由 DSH 管理。
+1. **打开工作台**：任意会话右上角的终端图标 → 出现「SSH」标签。它与内置「文件」标签并排，宽度、分栏、全屏都由 DSH 管理。
 2. **连接服务器**：点服务器条上的 **＋**。
    - 已有资源：从下拉里选一台，直接「连接并打开」。
    - 第一次连：填主机、端口、用户名，选密码或私钥。想以后复用就点「保存并连接」——凭据只写进本机凭据库。
@@ -14,10 +14,10 @@
 6. **需要转发时**：切到「转发」标签，把服务器能访问的端口带到本机，或把本机端口暴露给服务器。
 
 ### Agent 的终端与接管
-Agent 通过 `ssh_connect` 或 `ssh_connect_profile` 连上服务器时，Harbor 会**自动为当前对话打开一条面板 SSH 终端**，并让右侧面板显示这台机器。这条 PTY 还不是宿主的持久化终端会话；需要 Agent 输入时，先调 `terminal_open`（`type` 为 `harbor-ssh`），它会复用同一条 shell（若你已接管则新开一条）并返回 registry session id，之后用 `terminal_list` / `terminal_send` / `terminal_read` / `terminal_signal` / `terminal_close` 操作，它就是你在右侧看到的这条 shell。`ssh_exec` 在没有终端时会先补开一条，再把命令与输出镜像进去；SFTP、端口转发与 `ssh_status` 也会揭示目标服务器，但不会强行开终端。
+Agent 通过 `ssh_connect` 或 `ssh_connect_profile` 连上服务器时，SSH 面板会**自动为当前对话打开一条面板 SSH 终端**，并让右侧面板显示这台机器。这条 PTY 还不是宿主的持久化终端会话；需要 Agent 输入时，先调 `terminal_open`（`type` 为 `ssh-panel`），它会复用同一条 shell（若你已接管则新开一条）并返回 registry session id，之后用 `terminal_list` / `terminal_send` / `terminal_read` / `terminal_signal` / `terminal_close` 操作，它就是你在右侧看到的这条 shell。`ssh_exec` 在没有终端时会先补开一条，再把命令与输出镜像进去；SFTP、端口转发与 `ssh_status` 也会揭示目标服务器，但不会强行开终端。
 
 - 你不动手时，Agent 可以连续执行命令，输出与退出状态回到对话；右侧终端同步显示。
-- 需要第二条 shell 时才用 DSH 官方 `terminal_open`（`type` 为 `harbor-ssh`）。你第一次敲键后，这条终端归你：Agent 只能读，不能再写；它再开终端会另起一条 shell，不会抢回你正在用的那条。
+- 需要第二条 shell 时才用 DSH 官方 `terminal_open`（`type` 为 `ssh-panel`）。你第一次敲键后，这条终端归你：Agent 只能读，不能再写；它再开终端会另起一条 shell，不会抢回你正在用的那条。
 - 你自己关标签结束这条远端 shell；Agent 关闭自己的终端时同样结束它（除非你已接管）。
 
 ## 面板
@@ -75,7 +75,7 @@ Agent 通过 `ssh_connect` 或 `ssh_connect_profile` 连上服务器时，Harbor
 - 每次终端会话在宿主侧留一份记录，可按块读取、搜索、下载为纯文本、按条删除。
 - 记录里可能有敏感内容，按需清理。
 
-## 设置 → Harbor
+## 设置 → SSH 面板
 
 | 分区 | 作用 |
 | --- | --- |

@@ -288,7 +288,7 @@ export function registerSftpTools(ctx, service) {
 
   ctx.tools.register(defineTool({
     name: "sftp_delete",
-    description: "Delete a remote file or directory over SFTP. Omit connection_id for the current server. Deletion follows the conversation's DSH permission mode; when Harbor's approval prompt is used it waits 120 seconds and then refuses. Approving performs a reversible move to the server trash when the path is a simple literal (a real deletion otherwise); rejecting deletes nothing — never retry or route around a rejection.",
+    description: "Delete a remote file or directory over SFTP. Omit connection_id for the current server. Deletion follows the conversation's DSH permission mode; when the SSH panel's approval prompt is used it waits 120 seconds and then refuses. Approving performs a reversible move to the server trash when the path is a simple literal (a real deletion otherwise); rejecting deletes nothing — never retry or route around a rejection.",
     parameters: {
       connection_id: { type: "string", description: "Connection id from ssh_connect; omit to use the current server." },
       path: { type: "string", required: true, description: "Remote path to delete. A relative path resolves under the remote workspace root." }

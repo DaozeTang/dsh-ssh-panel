@@ -3,7 +3,7 @@
 // login shell when the resource carries a loginCommand. Runs the real service
 // methods over prototype stubs — no ssh2 transport involved.
 import assert from "node:assert/strict";
-import HarborService from "../../src/index.js";
+import SshPanelService from "../../src/index.js";
 import { profileSaveRequestSchema, profileInfoSchema } from "../../src/rpc/schemas.js";
 import { fakeTable } from "../support/fake-table.mjs";
 
@@ -22,7 +22,7 @@ import { fakeTable } from "../support/fake-table.mjs";
 
 // ── profileSave round-trip: persist, preserve on omission, clear on null ──
 {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   const table = fakeTable();
   service.requireProfileTable = () => table;
   service.requireCredentialTable = () => fakeTable();
@@ -48,7 +48,7 @@ import { fakeTable } from "../support/fake-table.mjs";
 
 // ── openSession: exec+pty when a login command is saved, plain shell otherwise ──
 function makeSessionService(table) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = { maxBufferBytes: 65536 };
   service.connections = new Map();
   service.sessions = new Map();

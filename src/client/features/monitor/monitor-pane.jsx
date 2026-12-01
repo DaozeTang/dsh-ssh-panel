@@ -32,7 +32,7 @@ const INTERVAL_ITEMS = [
   { value: 5000, label: "5s" },
   { value: 10000, label: "10s" }
 ];
-const INTERVAL_KEY = "dsh-harbor.monitor.v1";
+const INTERVAL_KEY = "dsh-ssh-panel.monitor.v1";
 const HISTORY_POINTS = 60;
 const DASH = "—";
 /** A host that lacks the endpoint is retried on a slow beat, not twice a second. */
@@ -295,17 +295,17 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
   else if (error !== null) status = error.message;
 
   return (
-    <div className="hb-monitor hb-scroll" data-dsh-harbor-monitor="true">
-      <header className="hb-monitor__head">
-        <div className="hb-monitor__identity">
-          <div className="hb-monitor__host hb-truncate" title={hostName}>{hostName}</div>
-          {remoteLogin !== "" && <div className="hb-monitor__sub hb-truncate" title={remoteLogin}>{remoteLogin}</div>}
-          {identity !== "" && <div className="hb-monitor__sub hb-truncate" title={identity}>{identity}</div>}
+    <div className="sp-monitor sp-scroll" data-dsh-ssh-panel-monitor="true">
+      <header className="sp-monitor__head">
+        <div className="sp-monitor__identity">
+          <div className="sp-monitor__host sp-truncate" title={hostName}>{hostName}</div>
+          {remoteLogin !== "" && <div className="sp-monitor__sub sp-truncate" title={remoteLogin}>{remoteLogin}</div>}
+          {identity !== "" && <div className="sp-monitor__sub sp-truncate" title={identity}>{identity}</div>}
           {typeof sample?.host?.uptimeSeconds === "number" && (
-            <div className="hb-monitor__sub">{t("在线")} {formatUptime(sample.host.uptimeSeconds)}</div>
+            <div className="sp-monitor__sub">{t("在线")} {formatUptime(sample.host.uptimeSeconds)}</div>
           )}
         </div>
-        <div className="hb-monitor__actions">
+        <div className="sp-monitor__actions">
           {paused && <Badge tone="warn">{t("已暂停")}</Badge>}
           <IconButton icon="refresh-outline" label={t("刷新")} size="sm" disabled={connectionId === null} onClick={() => { void refreshNow(); }} />
           <IconButton
@@ -325,7 +325,7 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
       )}
 
       {waiting && (
-        <div className="hb-liststate"><span className="hb-spinner" aria-hidden="true" />{t("正在采样…")}</div>
+        <div className="sp-liststate"><span className="sp-spinner" aria-hidden="true" />{t("正在采样…")}</div>
       )}
 
       {sample !== null && sample.supported !== true && (
@@ -342,41 +342,41 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
       {warnings.map((text) => <Notice key={text}>{text}</Notice>)}
 
       {sample !== null && sample.supported === true && (
-        <div className="hb-monitor__cards">
+        <div className="sp-monitor__cards">
           {cpu !== undefined && (
             <Card
-              className="hb-monitor__card"
+              className="sp-monitor__card"
               title={t("CPU")}
               action={
-                <span className="hb-monitor__metricrow">
-                  <span className="hb-monitor__spark-sm">
-                    <Sparkline values={history?.cpu ?? []} max={100} height={16} className="hb-spark--sm" label={t("CPU 占用趋势")} />
+                <span className="sp-monitor__metricrow">
+                  <span className="sp-monitor__spark-sm">
+                    <Sparkline values={history?.cpu ?? []} max={100} height={16} className="sp-spark--sm" label={t("CPU 占用趋势")} />
                   </span>
-                  <span className="hb-monitor__metric hb-mono">{formatPercent(cpu.usagePercent, 1)}</span>
+                  <span className="sp-monitor__metric sp-mono">{formatPercent(cpu.usagePercent, 1)}</span>
                 </span>
               }
             >
-              <div className="hb-monitor__row">
-                <span className="hb-quiet">{t("负载")}</span>
-                <span className="hb-mono">
+              <div className="sp-monitor__row">
+                <span className="sp-quiet">{t("负载")}</span>
+                <span className="sp-mono">
                   {Array.isArray(cpu.load) ? cpu.load.map((value) => value.toFixed(2)).join(" / ") : DASH}
                 </span>
-                <span className="hb-spacer" />
-                <span className="hb-mono">{typeof cpu.cores === "number" ? cpu.cores : DASH} {t("核")}</span>
+                <span className="sp-spacer" />
+                <span className="sp-mono">{typeof cpu.cores === "number" ? cpu.cores : DASH} {t("核")}</span>
               </div>
               <CoreBars values={cpu.perCore ?? []} />
               {cpu.model !== null && cpu.model !== undefined && (
-                <div className="hb-quiet hb-truncate" title={cpu.model}>{cpu.model}</div>
+                <div className="sp-quiet sp-truncate" title={cpu.model}>{cpu.model}</div>
               )}
               {sample.warmingUp === true && (
-                <div className="hb-quiet">{t("采样间隔尚未完成，占用率与速率稍后出现。")}</div>
+                <div className="sp-quiet">{t("采样间隔尚未完成，占用率与速率稍后出现。")}</div>
               )}
             </Card>
           )}
 
           {gpus.length > 0 && (
             <Card
-              className="hb-monitor__card"
+              className="sp-monitor__card"
               title={t("GPU")}
               action={gpus.length > 1 ? <Badge tone="neutral">{gpus.length}</Badge> : undefined}
             >
@@ -385,20 +385,20 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
                   ? (gpu.memoryUsedBytes / gpu.memoryTotalBytes) * 100
                   : null;
                 return (
-                  <div className="hb-monitor__gpu" key={gpu.index}>
-                    <div className="hb-monitor__row">
-                      <span className="hb-truncate" title={gpu.name}>{gpu.name}</span>
-                      <span className="hb-spacer" />
-                      <span className="hb-mono">{formatPercent(gpu.utilizationPercent)}</span>
+                  <div className="sp-monitor__gpu" key={gpu.index}>
+                    <div className="sp-monitor__row">
+                      <span className="sp-truncate" title={gpu.name}>{gpu.name}</span>
+                      <span className="sp-spacer" />
+                      <span className="sp-mono">{formatPercent(gpu.utilizationPercent)}</span>
                     </div>
                     {ratio !== null && (
                       <ProgressBar value={gpu.memoryUsedBytes} max={gpu.memoryTotalBytes} tone={usageTone(ratio)} label={t("显存")} />
                     )}
-                    <div className="hb-monitor__row hb-quiet">
-                      <span className="hb-mono">{formatBytePair(gpu.memoryUsedBytes, gpu.memoryTotalBytes)}</span>
-                      <span className="hb-spacer" />
-                      {gpu.temperatureC !== null && <span className="hb-mono">{gpu.temperatureC}°C</span>}
-                      {gpu.powerW !== null && <span className="hb-mono">{gpu.powerW} W</span>}
+                    <div className="sp-monitor__row sp-quiet">
+                      <span className="sp-mono">{formatBytePair(gpu.memoryUsedBytes, gpu.memoryTotalBytes)}</span>
+                      <span className="sp-spacer" />
+                      {gpu.temperatureC !== null && <span className="sp-mono">{gpu.temperatureC}°C</span>}
+                      {gpu.powerW !== null && <span className="sp-mono">{gpu.powerW} W</span>}
                     </div>
                   </div>
                 );
@@ -408,10 +408,10 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
 
           {memory !== undefined && (
             <Card
-              className="hb-monitor__card"
+              className="sp-monitor__card"
               title={t("内存")}
               action={
-                <span className="hb-monitor__metric hb-mono">
+                <span className="sp-monitor__metric sp-mono">
                   {formatPercent(memory.totalBytes > 0 ? ((memory.totalBytes - memory.availableBytes) / memory.totalBytes) * 100 : null)}
                 </span>
               }
@@ -422,16 +422,16 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
                 tone={usageTone(memory.totalBytes > 0 ? ((memory.totalBytes - memory.availableBytes) / memory.totalBytes) * 100 : null)}
                 label={t("内存")}
               />
-              <div className="hb-monitor__row">
-                <span className="hb-quiet">{t("已用")}</span>
-                <span className="hb-mono">{formatBytePair(memory.totalBytes - memory.availableBytes, memory.totalBytes)}</span>
-                <span className="hb-spacer" />
-                <span className="hb-quiet">{t("缓存")}</span>
-                <span className="hb-mono">{formatBytes(memory.cachedBytes)}</span>
+              <div className="sp-monitor__row">
+                <span className="sp-quiet">{t("已用")}</span>
+                <span className="sp-mono">{formatBytePair(memory.totalBytes - memory.availableBytes, memory.totalBytes)}</span>
+                <span className="sp-spacer" />
+                <span className="sp-quiet">{t("缓存")}</span>
+                <span className="sp-mono">{formatBytes(memory.cachedBytes)}</span>
               </div>
-              <div className="hb-monitor__row">
-                <span className="hb-quiet">Swap</span>
-                <span className="hb-mono">
+              <div className="sp-monitor__row">
+                <span className="sp-quiet">Swap</span>
+                <span className="sp-mono">
                   {memory.swapTotalBytes > 0
                     ? formatBytePair(memory.swapTotalBytes - memory.swapFreeBytes, memory.swapTotalBytes)
                     : t("未启用")}
@@ -440,15 +440,15 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
             </Card>
           )}
 
-          <Card className="hb-monitor__card" title={t("磁盘")}>
-            {disks.length === 0 && <div className="hb-quiet">{t("没有可读取的挂载点。")}</div>}
+          <Card className="sp-monitor__card" title={t("磁盘")}>
+            {disks.length === 0 && <div className="sp-quiet">{t("没有可读取的挂载点。")}</div>}
             {disks.map((disk) => (
-              <div className="hb-monitor__disk" key={disk.mount}>
-                <div className="hb-monitor__row">
-                  <span className="hb-mono hb-truncate" title={disk.device + " · " + disk.mount}>{disk.mount}</span>
-                  <span className="hb-spacer" />
-                  <span className="hb-quiet hb-mono">{formatBytePair(disk.usedBytes, disk.totalBytes)}</span>
-                  <span className="hb-mono">{formatPercent(disk.usePercent)}</span>
+              <div className="sp-monitor__disk" key={disk.mount}>
+                <div className="sp-monitor__row">
+                  <span className="sp-mono sp-truncate" title={disk.device + " · " + disk.mount}>{disk.mount}</span>
+                  <span className="sp-spacer" />
+                  <span className="sp-quiet sp-mono">{formatBytePair(disk.usedBytes, disk.totalBytes)}</span>
+                  <span className="sp-mono">{formatPercent(disk.usePercent)}</span>
                 </div>
                 <ProgressBar
                   value={disk.usedBytes}
@@ -459,52 +459,52 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
               </div>
             ))}
             {sample.diskIo !== null && sample.diskIo !== undefined && (
-              <div className="hb-monitor__row hb-quiet">
+              <div className="sp-monitor__row sp-quiet">
                 <span>{t("读写")}</span>
-                <span className="hb-mono">{t("读")} {formatRate(sample.diskIo.readBytesPerSec)}</span>
-                <span className="hb-mono">{t("写")} {formatRate(sample.diskIo.writeBytesPerSec)}</span>
+                <span className="sp-mono">{t("读")} {formatRate(sample.diskIo.readBytesPerSec)}</span>
+                <span className="sp-mono">{t("写")} {formatRate(sample.diskIo.writeBytesPerSec)}</span>
               </div>
             )}
           </Card>
 
-          <Card className="hb-monitor__card" title={t("网络")}>
-            {interfaces.length === 0 && <div className="hb-quiet">{t("没有网络接口数据。")}</div>}
+          <Card className="sp-monitor__card" title={t("网络")}>
+            {interfaces.length === 0 && <div className="sp-quiet">{t("没有网络接口数据。")}</div>}
             {interfaces.map((iface) => (
-              <div className="hb-monitor__row" key={iface.name}>
-                <span className="hb-mono hb-truncate">{iface.name}</span>
-                <span className="hb-spacer" />
-                <span className="hb-mono">↓ {formatRate(iface.rxBytesPerSec)}</span>
-                <span className="hb-quiet hb-mono">↑ {formatRate(iface.txBytesPerSec)}</span>
+              <div className="sp-monitor__row" key={iface.name}>
+                <span className="sp-mono sp-truncate">{iface.name}</span>
+                <span className="sp-spacer" />
+                <span className="sp-mono">↓ {formatRate(iface.rxBytesPerSec)}</span>
+                <span className="sp-quiet sp-mono">↑ {formatRate(iface.txBytesPerSec)}</span>
               </div>
             ))}
             <Sparkline values={history?.rx ?? []} label={t("接收速率趋势")} />
           </Card>
 
-          <Card className="hb-monitor__card" title={t("进程")} action={<span className="hb-quiet">{t("按 CPU 排序")}</span>}>
+          <Card className="sp-monitor__card" title={t("进程")} action={<span className="sp-quiet">{t("按 CPU 排序")}</span>}>
             {processes === null || processes.top.length === 0 ? (
-              <div className="hb-quiet">{t("这台设备的 ps 读不到进程占用。")}</div>
+              <div className="sp-quiet">{t("这台设备的 ps 读不到进程占用。")}</div>
             ) : (
               processes.top.map((proc) => (
-                <div className="hb-monitor__row" key={proc.pid}>
-                  <span className="hb-truncate" title={proc.name + " · " + proc.pid}>{proc.name}</span>
-                  <span className="hb-spacer" />
-                  <span className="hb-quiet hb-mono hb-monitor__num">{proc.pid}</span>
-                  <span className="hb-mono hb-monitor__num">{formatPercent(proc.cpuPercent)}</span>
-                  <span className="hb-quiet hb-mono hb-monitor__num">{formatPercent(proc.memPercent)}</span>
+                <div className="sp-monitor__row" key={proc.pid}>
+                  <span className="sp-truncate" title={proc.name + " · " + proc.pid}>{proc.name}</span>
+                  <span className="sp-spacer" />
+                  <span className="sp-quiet sp-mono sp-monitor__num">{proc.pid}</span>
+                  <span className="sp-mono sp-monitor__num">{formatPercent(proc.cpuPercent)}</span>
+                  <span className="sp-quiet sp-mono sp-monitor__num">{formatPercent(proc.memPercent)}</span>
                 </div>
               ))
             )}
             {processes !== null && processes.total !== null && (
-              <div className="hb-monitor__row hb-quiet">
+              <div className="sp-monitor__row sp-quiet">
                 <span>{t("线程")} {processes.total}</span>
-                <span className="hb-spacer" />
+                <span className="sp-spacer" />
                 <span>{t("运行中")} {processes.running ?? DASH}</span>
               </div>
             )}
-            <div className="hb-quiet">{t("进程 CPU 占比是生命周期平均（ps），不是瞬时值。")}</div>
+            <div className="sp-quiet">{t("进程 CPU 占比是生命周期平均（ps），不是瞬时值。")}</div>
           </Card>
 
-          <Card className="hb-monitor__card" title={t("连接")}>
+          <Card className="sp-monitor__card" title={t("连接")}>
             <Stat label={t("服务器")} value={connection?.name ?? connection?.host ?? DASH} />
             <Stat
               label={t("地址")}
@@ -519,12 +519,12 @@ export function MonitorPane({ api, connection, sessionId, active = true, onOpenT
         </div>
       )}
 
-      <footer className="hb-monitor__foot">
-        <span className="hb-monitor__dot" data-paused={paused ? "true" : "false"} aria-hidden="true" />
-        <span className="hb-quiet hb-truncate">{status}</span>
-        <span className="hb-spacer" />
+      <footer className="sp-monitor__foot">
+        <span className="sp-monitor__dot" data-paused={paused ? "true" : "false"} aria-hidden="true" />
+        <span className="sp-quiet sp-truncate">{status}</span>
+        <span className="sp-spacer" />
         <SegmentedControl
-          className="hb-monitor__interval"
+          className="sp-monitor__interval"
           value={intervalMs}
           onChange={changeInterval}
           items={INTERVAL_ITEMS}

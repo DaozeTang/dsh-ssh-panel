@@ -49,7 +49,7 @@ const { useEffect, useRef, useState } = React;
 
 installSurfaceStyles("files", CSS);
 
-export function HarborFiles({ api, connection, connectionId, active = true, onCd, initialPath }) {
+export function SshPanelFiles({ api, connection, connectionId, active = true, onCd, initialPath }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState("");
@@ -253,7 +253,7 @@ export function HarborFiles({ api, connection, connectionId, active = true, onCd
   }
 
   return (
-    <div className="hb-files">
+    <div className="sp-files">
       <FileToolbar
         cwd={cwd}
         ready={ready}
@@ -316,7 +316,7 @@ export function HarborFiles({ api, connection, connectionId, active = true, onCd
       />
 
       <div
-        className="hb-filelist hb-scroll hb-files__list"
+        className="sp-filelist sp-scroll sp-files__list"
         onDragOver={(event) => {
           if (!ready) return;
           event.preventDefault();
@@ -330,7 +330,7 @@ export function HarborFiles({ api, connection, connectionId, active = true, onCd
           if (ready && files.length > 0) void upload(files);
         }}
       >
-        {dragActive && ready && <div className="hb-files__drop">{t(`松开鼠标：上传到 ${cwd}`)}</div>}
+        {dragActive && ready && <div className="sp-files__drop">{t(`松开鼠标：上传到 ${cwd}`)}</div>}
         <FileList
           connectionId={connectionId}
           cwd={cwd}

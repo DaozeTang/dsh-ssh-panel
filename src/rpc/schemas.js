@@ -1,5 +1,5 @@
 /**
- * Zod schemas for the dsh-harbor wire contract. Bundled into both faces:
+ * Zod schemas for the dsh-ssh-panel wire contract. Bundled into both faces:
  * the host typert manifest validates incoming args and outgoing results, and
  * the client contribution validates the same envelope on the browser side.
  *

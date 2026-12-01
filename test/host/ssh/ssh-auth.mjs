@@ -237,7 +237,7 @@ test("the real ssh2 wording for an encrypted key is recognized end to end", { sk
     console.log("ssh-keygen unavailable — skipping the real-key wording guard");
     return;
   }
-  const dir = mkdtempSync(join(tmpdir(), "dsh-harbor-auth-"));
+  const dir = mkdtempSync(join(tmpdir(), "dsh-ssh-panel-auth-"));
   try {
     execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "secret123", "-f", join(dir, "enc"), "-C", "t"], { stdio: "pipe" });
     const parsed = parseKey(readFileSync(join(dir, "enc")));

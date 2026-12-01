@@ -16,7 +16,7 @@ export const BATCH_TASK_TTL_MS = 30 * 60 * 1000;
  * to say which server it failed on. An unknown id (deleted mid-run) degrades to
  * empty strings, which is the shape the RPC schema and the dialog expect.
  *
- * @param {object} service - the composed Harbor service.
+ * @param {object} service - the composed SSH panel service.
  * @param {string} profileId - one batch target.
  * @returns {{name: string, host: string}}
  */

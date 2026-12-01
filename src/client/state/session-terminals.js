@@ -17,7 +17,7 @@
  */
 
 /**
- * @param {object|null|undefined} connection - connection info from `harbor.list`.
+ * @param {object|null|undefined} connection - connection info from `ssh-panel.list`.
  * @param {string|undefined} sessionId - the pane's DSH session id.
  * @returns {{sessionId: string|null, own: object|null, others: object[], total: number}}
  *   the terminal to render, plus what else lives on that server.
@@ -59,7 +59,7 @@ export function resolvePaneTerminal(connection, sessionId) {
  * Whether a pane shows this conversation's terminal: the status dot and the
  * terminal body both ask this, so an idle server with another chat's shell does
  * not look like "my terminal is up".
- * @param {object|null|undefined} connection - connection info from `harbor.list`.
+ * @param {object|null|undefined} connection - connection info from `ssh-panel.list`.
  * @param {string|undefined} sessionId - the pane's DSH session id.
  * @returns {boolean} true when this conversation has a live terminal there.
  */
@@ -76,7 +76,7 @@ export function hasOwnTerminal(connection, sessionId) {
  * closing your tab must end YOUR terminal and nothing else. The transport is
  * disconnected only when no conversation has a terminal left on it.
  *
- * @param {object|null|undefined} connection - connection info from `harbor.list`.
+ * @param {object|null|undefined} connection - connection info from `ssh-panel.list`.
  * @param {string|undefined} sessionId - the pane's DSH session id.
  * @returns {"disconnect"|"close-terminal"|"none"} the host action to take.
  */

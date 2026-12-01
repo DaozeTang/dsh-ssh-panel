@@ -10,7 +10,7 @@ import {
   KnownHosts,
   HOST_KEY_MODES
 } from "../../../src/host/ssh/hostkey.js";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 
 // ── blobAlgorithm ──────────────────────────────────────────────────────────
 const ed25519 = makeKeyBlob("ssh-ed25519", 7);
@@ -174,7 +174,7 @@ assert.equal(knownKeys(slow.get("10.0.0.10", 22)).length, 2, "concurrent records
 // ── proxyJump TOFU propagation ──────────────────────────────────────────────
 // A rejected jump host must retain its structured code so connectClient neither
 // retries the chain nor lets scheduleReconnect treat it as a transient failure.
-const service = Object.create(HarborService.prototype);
+const service = Object.create(SshPanelService.prototype);
 let chainCalls = 0;
 service.connectChain = async () => {
   chainCalls += 1;

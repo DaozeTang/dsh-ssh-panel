@@ -9,18 +9,18 @@ export function KnownHostsCard({ knownHosts, profiles, forgetBusy, onForget, onS
         {knownHosts.length === 0 ? (
           <EmptyState icon="shield-outline" title={t("还没有已知主机")} text={t("首次连接并信任服务器指纹后，会出现在这里。")} />
         ) : (
-          <div className="hb-settings-list">
+          <div className="sp-settings-list">
             {knownHosts.map((known) => {
               const key = `${known.host}:${known.port}`;
               const saved = savedHostKeys.has(key);
               return (
                 <Row
                   key={key}
-                  leading={<Icon name="shield-outline" size={16} className="hb-tertiary" />}
-                  title={<span className="hb-mono hb-truncate">{key}</span>}
+                  leading={<Icon name="shield-outline" size={16} className="sp-tertiary" />}
+                  title={<span className="sp-mono sp-truncate">{key}</span>}
                   meta={
                     <>
-                      <span className="hb-truncate">
+                      <span className="sp-truncate">
                         {t(`${known.algorithm || "ssh-host-key"} · 首次信任 ${new Date(known.firstSeenAt).toLocaleString()}`)}
                       </span>
                       {saved && <Badge>{t("已保存")}</Badge>}

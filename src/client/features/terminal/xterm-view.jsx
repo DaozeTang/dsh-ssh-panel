@@ -177,7 +177,7 @@ export function XtermView({ api, sessionId, connectionId }) {
     const controller = new AbortController();
     // Escape codes stay outside the translated text: the terminal draws the
     // colour and the dictionary only ever sees the sentence.
-    const noSessionNotice = "\r\n\x1b[31m" + t("[终端会话已失效：DSH 服务已重启或该连接已关闭。请到 设置 → Harbor 重新连接]") + "\x1b[0m\r\n";
+    const noSessionNotice = "\r\n\x1b[31m" + t("[终端会话已失效：DSH 服务已重启或该连接已关闭。请到 设置 → SSH 面板重新连接]") + "\x1b[0m\r\n";
     const exitNotice = (exit) => {
       const message = exit.reason === "transport-lost" ? t("SSH 连接中断，原终端已结束。请打开新终端。")
  : exit.reason === "channel-closed" || exit.reason === "channel-error" ? t("终端通道关闭，远端未返回退出状态。")
@@ -329,11 +329,11 @@ export function XtermView({ api, sessionId, connectionId }) {
   const isMac = isMacPlatform(globalThis.navigator?.platform ?? globalThis.navigator?.userAgent);
 
   return (
-    <div className="hb-term">
-      <div className="hb-term__host" ref={containerRef} />
+    <div className="sp-term">
+      <div className="sp-term__host" ref={containerRef} />
 
       {searchOpen && (
-        <div className="hb-findbar" role="search">
+        <div className="sp-findbar" role="search">
           <TextInput
             ref={searchInputRef}
             value={query}
@@ -354,7 +354,7 @@ export function XtermView({ api, sessionId, connectionId }) {
               else if (event.key === "Escape") { event.preventDefault(); closeSearch(); }
             }}
           />
-          <span className="hb-caption hb-numeric" aria-live="polite" style={{ minWidth: 56, textAlign: "center" }}>
+          <span className="sp-caption sp-numeric" aria-live="polite" style={{ minWidth: 56, textAlign: "center" }}>
             {searchResultLabel(searchResults, query)}
           </span>
           <IconButton icon="chevron-up-outline" label={t("上一个匹配 (Shift+Enter)")} size="sm" onClick={() => runSearch(true)} />
@@ -363,7 +363,7 @@ export function XtermView({ api, sessionId, connectionId }) {
         </div>
  )}
 
-      <div className="hb-term__overlay">
+      <div className="sp-term__overlay">
         {showJump && (
           <IconButton
             icon="chevron-down-outline"

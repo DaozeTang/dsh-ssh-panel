@@ -71,7 +71,7 @@ export function SharedCredentialEditor({ initial, credentials, api, onClose, onS
       }
     >
       <div
-        className="hb-stack"
+        className="sp-stack"
         onDragOver={(event) => { if (authKind === "key") event.preventDefault(); }}
         onDrop={(event) => {
           if (authKind !== "key") return;
@@ -94,18 +94,18 @@ export function SharedCredentialEditor({ initial, credentials, api, onClose, onS
           hint={initial?.credentialConfigured ? t("已保存；留空保持不变") : undefined}
         >
           {authKind === "key" ? (
-            <div className="hb-stack hb-stack--tight">
-              <TextArea value={secret} onChange={(event) => setSecret(event.target.value)} rows={4} className="hb-input--mono" />
+            <div className="sp-stack sp-stack--tight">
+              <TextArea value={secret} onChange={(event) => setSecret(event.target.value)} rows={4} className="sp-input--mono" />
               {/* Accepts extensionless keys too; see ResourceEditor's key input. */}
               <input
                 ref={fileInput}
                 type="file"
                 onChange={(event) => { importKey(event.target.files?.[0]); event.target.value = ""; }}
-                className="hb-visually-hidden"
+                className="sp-visually-hidden"
               />
-              <div className="hb-inline hb-inline--wrap">
+              <div className="sp-inline sp-inline--wrap">
                 <Button variant="secondary" size="sm" icon="upload-outline" onClick={() => fileInput.current?.click()}>{t("选择私钥文件")}</Button>
-                <span className="hb-quiet">{t("也可将 PEM / 私钥文件拖入此窗口。")}</span>
+                <span className="sp-quiet">{t("也可将 PEM / 私钥文件拖入此窗口。")}</span>
               </div>
             </div>
           ) : (
@@ -122,7 +122,7 @@ export function SharedCredentialEditor({ initial, credentials, api, onClose, onS
           hint={initial?.secondaryConfigured ? t("已保存；留空保持不变") : t("双因素设备（AuthenticationMethods password+publickey）才需要填写")}
         >
           {authKind === "password" ? (
-            <TextArea value={secondary} onChange={(event) => setSecondary(event.target.value)} rows={4} className="hb-input--mono" />
+            <TextArea value={secondary} onChange={(event) => setSecondary(event.target.value)} rows={4} className="sp-input--mono" />
           ) : (
             <TextInput type="password" value={secondary} onChange={(event) => setSecondary(event.target.value)} autoComplete="off" />
           )}

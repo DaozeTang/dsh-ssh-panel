@@ -48,7 +48,7 @@ test("the icon appears when the slot arrives and disappears with it", () => {
 
   assert.equal(owner.active, false, "nothing is registered before the host provides the slot");
   owner.appear();
-  assert.deepEqual(owner.descriptor, { name: "settings.section.icon", id: "harbor-resources" });
+  assert.deepEqual(owner.descriptor, { name: "settings.section.icon", id: "ssh-panel-resources" });
   assert.equal(owner.component, icon);
   assert.equal(owner.active, true);
 

@@ -9,27 +9,27 @@ import { Icon, cx } from "./primitives.jsx";
 
 export function Card({ title, description, action, children, className }) {
   return (
-    <section className={cx("hb-card", className)}>
+    <section className={cx("sp-card", className)}>
       {(title !== undefined || action !== undefined) && (
-        <header className="hb-card__head">
-          {title !== undefined && <h3 className="hb-card__title">{title}</h3>}
-          {description !== undefined && <span className="hb-caption">{description}</span>}
-          <span className="hb-spacer" />
+        <header className="sp-card__head">
+          {title !== undefined && <h3 className="sp-card__title">{title}</h3>}
+          {description !== undefined && <span className="sp-caption">{description}</span>}
+          <span className="sp-spacer" />
           {action}
         </header>
  )}
-      <div className="hb-card__body">{children}</div>
+      <div className="sp-card__body">{children}</div>
     </section>
  );
 }
 
 export function Section({ title, action, children }) {
   return (
-    <section className="hb-section">
+    <section className="sp-section">
       {(title !== undefined || action !== undefined) && (
-        <header className="hb-section__head">
-          {title !== undefined && <h4 className="hb-section__title">{title}</h4>}
-          <span className="hb-spacer" />
+        <header className="sp-section__head">
+          {title !== undefined && <h4 className="sp-section__title">{title}</h4>}
+          <span className="sp-spacer" />
           {action}
         </header>
  )}
@@ -42,7 +42,7 @@ export function Row({ title, meta, actions, onClick, selected = false, leading, 
   const interactive = typeof onClick === "function";
   return (
     <div
-      className={cx("hb-row", interactive && "hb-row--interactive", selected && "hb-row--selected", className)}
+      className={cx("sp-row", interactive && "sp-row--interactive", selected && "sp-row--selected", className)}
       onClick={interactive ? onClick : undefined}
       role={interactive ? "button" : undefined}
       tabIndex={interactive ? 0 : undefined}
@@ -50,12 +50,12 @@ export function Row({ title, meta, actions, onClick, selected = false, leading, 
       title={titleText}
     >
       {leading}
-      <div className="hb-row__main">
-        <div className="hb-row__title">{title}</div>
-        {meta !== undefined && <div className="hb-row__meta">{meta}</div>}
+      <div className="sp-row__main">
+        <div className="sp-row__title">{title}</div>
+        {meta !== undefined && <div className="sp-row__meta">{meta}</div>}
       </div>
       {actions !== undefined && (
-        <div className="hb-row__actions" onClick={(event) => event.stopPropagation()}>{actions}</div>
+        <div className="sp-row__actions" onClick={(event) => event.stopPropagation()}>{actions}</div>
  )}
     </div>
  );
@@ -63,20 +63,20 @@ export function Row({ title, meta, actions, onClick, selected = false, leading, 
 
 export function Badge({ tone = "neutral", mono = false, children, title }) {
   return (
-    <span className={cx("hb-badge", tone !== "neutral" && `hb-badge--${tone}`, mono && "hb-badge--mono")} title={title}>
+    <span className={cx("sp-badge", tone !== "neutral" && `sp-badge--${tone}`, mono && "sp-badge--mono")} title={title}>
       {children}
     </span>
  );
 }
 
 export function Dot({ tone = "idle", title }) {
-  return <span className={cx("hb-dot", tone !== "idle" && `hb-dot--${tone}`)} title={title} aria-hidden="true" />;
+  return <span className={cx("sp-dot", tone !== "idle" && `sp-dot--${tone}`)} title={title} aria-hidden="true" />;
 }
 
 export function Pill({ icon, onClick, children, title, className }) {
   const Tag = typeof onClick === "function" ? "button" : "span";
   return (
-    <Tag className={cx("hb-pill", className)} onClick={onClick} type={typeof onClick === "function" ? "button" : undefined} title={title}>
+    <Tag className={cx("sp-pill", className)} onClick={onClick} type={typeof onClick === "function" ? "button" : undefined} title={title}>
       {icon !== undefined && <Icon name={icon} size={13} />}
       {children}
     </Tag>
@@ -87,22 +87,22 @@ export function Pill({ icon, onClick, children, title, className }) {
 
 export function EmptyState({ icon, title, text, action }) {
   return (
-    <div className="hb-empty">
-      {icon !== undefined && <div className="hb-empty__icon"><Icon name={icon} size={20} /></div>}
-      {title !== undefined && <div className="hb-empty__title">{title}</div>}
-      {text !== undefined && <div className="hb-empty__text">{text}</div>}
+    <div className="sp-empty">
+      {icon !== undefined && <div className="sp-empty__icon"><Icon name={icon} size={20} /></div>}
+      {title !== undefined && <div className="sp-empty__title">{title}</div>}
+      {text !== undefined && <div className="sp-empty__text">{text}</div>}
       {action}
     </div>
  );
 }
 
 export function Spinner({ label }) {
-  return <span className="hb-spinner" role="status" aria-label={label} />;
+  return <span className="sp-spinner" role="status" aria-label={label} />;
 }
 
 export function ErrorNote({ children, action }) {
   return (
-    <div className="hb-error" role="alert">
+    <div className="sp-error" role="alert">
       <Icon name="warning-triangle-outline" size={14} />
       <span style={{ flex: 1, minWidth: 0 }}>{children}</span>
       {action}
@@ -112,7 +112,7 @@ export function ErrorNote({ children, action }) {
 
 export function Notice({ icon = "info-outline", children }) {
   return (
-    <div className="hb-notice">
+    <div className="sp-notice">
       <Icon name={icon} size={14} />
       <span style={{ flex: 1, minWidth: 0 }}>{children}</span>
     </div>
@@ -122,8 +122,8 @@ export function Notice({ icon = "info-outline", children }) {
 export function ProgressBar({ value, max = 1, label, tone }) {
   const ratio = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
   return (
-    <div className={tone === undefined ? "hb-progress" : "hb-progress hb-progress--" + tone} role="progressbar" aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} aria-label={label}>
-      <div className="hb-progress__bar" style={{ width: `${Math.round(ratio * 100)}%` }} />
+    <div className={tone === undefined ? "sp-progress" : "sp-progress sp-progress--" + tone} role="progressbar" aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} aria-label={label}>
+      <div className="sp-progress__bar" style={{ width: `${Math.round(ratio * 100)}%` }} />
     </div>
  );
 }

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { scanOpenSshConfig } from "../../../src/host/resources/openssh-import.js";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { openSshImportRequestSchema, openSshImportResultSchema } from "../../../src/rpc/schemas.js";
 
 test("OpenSSH import previews inherited settings, keeps all jumps and skips duplicates on retry", async (t) => {
@@ -44,7 +44,7 @@ test("OpenSSH import previews inherited settings, keeps all jumps and skips dupl
       return { ok: true, value: { profile: { profileId: profile.name } } };
     }
   };
-  const call = async (input) => openSshImportResultSchema.parse(await HarborService.prototype.openSshImport.call(service, openSshImportRequestSchema.parse(input)));
+  const call = async (input) => openSshImportResultSchema.parse(await SshPanelService.prototype.openSshImport.call(service, openSshImportRequestSchema.parse(input)));
   const { value: { preview } } = await call({});
   const app = preview.entries.find((entry) => entry.name === "app");
   assert.equal(app.username, "deploy");

@@ -3,7 +3,7 @@
  * send settlement, signals and the take-over handoff.
  */
 import assert from "node:assert/strict";
-import { HarborSshBackend, SshTerminalSession, SUBAGENT_REFUSAL, TAKEN_OVER, HARBOR_SSH_BACKEND_TYPE, SEND_TIMEOUT_MS } from "../../../src/host/terminal/backend.js";
+import { SshPanelBackend, SshTerminalSession, SUBAGENT_REFUSAL, TAKEN_OVER, SSH_PANEL_BACKEND_TYPE, SEND_TIMEOUT_MS } from "../../../src/host/terminal/backend.js";
 
 function makeSession(overrides = {}) {
   return {
@@ -53,12 +53,12 @@ const makeBinding = (service, session, overrides = {}) => new SshTerminalSession
 });
 
 // ── backend identity and subagent refusal ─────────────────────────────────
-assert.equal(HARBOR_SSH_BACKEND_TYPE, "harbor-ssh");
+assert.equal(SSH_PANEL_BACKEND_TYPE, "ssh-panel");
 {
-  const backend = new HarborSshBackend({ service: null });
-  assert.equal(backend.type, "harbor-ssh", "the registry type is stable");
+  const backend = new SshPanelBackend({ service: null });
+  assert.equal(backend.type, "ssh-panel", "the registry type is stable");
   await assert.rejects(
-    () => backend.spawn({ sessionId: "pty-1", type: "harbor-ssh", owner: { session: { header: { origin: "subagent" } } } }),
+    () => backend.spawn({ sessionId: "pty-1", type: "ssh-panel", owner: { session: { header: { origin: "subagent" } } } }),
     new RegExp(SUBAGENT_REFUSAL.slice(0, 30)),
     "subagents are refused before any PTY is touched"
   );
@@ -68,8 +68,8 @@ assert.equal(HARBOR_SSH_BACKEND_TYPE, "harbor-ssh");
 {
   const session = makeSession();
   const { service, state } = makeService(session, "Welcome\r\nu@h:~$ ");
-  const backend = new HarborSshBackend({ service });
-  const binding = await backend.spawn({ sessionId: "pty-7", type: "harbor-ssh", owner: { id: "agent-1", session: { header: { origin: "main" } } } });
+  const backend = new SshPanelBackend({ service });
+  const binding = await backend.spawn({ sessionId: "pty-7", type: "ssh-panel", owner: { id: "agent-1", session: { header: { origin: "main" } } } });
   assert.equal(binding.registryId, "pty-7");
   assert.equal(binding.motd, "Welcome\r\nu@h:~$ ", "startup screen becomes the motd");
   assert.equal(state.attached, binding, "the service can find the wrapper by registry id");
@@ -94,10 +94,10 @@ assert.equal(HARBOR_SSH_BACKEND_TYPE, "harbor-ssh");
     if (opened === 1) await firstOpened;
     return { session, connectionId: "c1", host: "h", reused: false };
   };
-  const backend = new HarborSshBackend({ service });
+  const backend = new SshPanelBackend({ service });
   const owner = { id: "agent-1", session: { header: { origin: "main" } } };
-  const first = backend.spawn({ sessionId: "pty-1", type: "harbor-ssh", owner });
-  const second = backend.spawn({ sessionId: "pty-2", type: "harbor-ssh", owner });
+  const first = backend.spawn({ sessionId: "pty-1", type: "ssh-panel", owner });
+  const second = backend.spawn({ sessionId: "pty-2", type: "ssh-panel", owner });
   await new Promise((resolve) => setTimeout(resolve, 10));
   releaseFirst();
   const binding = await first;

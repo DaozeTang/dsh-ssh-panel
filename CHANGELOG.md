@@ -2,6 +2,17 @@
 
 版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。0.2.0 为首个公开版本，0.1.0 是其内部基线。
 
+## 0.8.0 — 2026-12-02
+
+**改名：SSH 面板（`dsh-ssh-panel`）。0.8.0 只有一件事——旧名字从界面、代码到数据全部退场，名称直接说明它是「对话里的 SSH 面板」。**
+
+- **为什么改**：DSH 插件市场的检索把包名与标题算 3 倍权重，旧名字对用户输入的「ssh / 远程 / 服务器 / 终端」一个词都命中不了；同期 `dsh-ssh-workbench`、`dsh-remote-workbench`、`dsh-ssh-hub`、`dsh-remote` 已经占掉 workbench / remote / hub 这几个品类词，所以取「SSH + 面板」：既带上检索词，又正好是这个插件在右侧栏的位置。
+- **新名字**：英文 **SSH panel**、中文 **SSH 面板**；包名 `dsh-ssh-panel`；侧栏标签收为 **「SSH」**；设置分区是「设置 → SSH 面板」。
+- **全量替换，不留旧名**：包名与补丁行 id、终端后端 type（`terminal_open({type:'ssh-panel'})`）、Typert Remote 命名空间（`/api/ssh-panel/…`）、流式路由前缀（`/ssh-panel/stream`）、CSS 前缀（`sp-`）与主题变量（`--dsh-ssh-panel-*`）、类名（`SshPanelService` / `SshPanel` 等）、存储域（`ssh_panel_*`）、凭据键（`DSH_SSH_PANEL_*`）、日志目录（`~/.dsh/ssh-panel-logs`）、传输日志与浏览器本地键（`dsh-ssh-panel.*`）。
+- **升级先迁移**：`node scripts/migrate-legacy-data.mjs`（随包发布，`--dry-run` 只打印计划）把旧存储文件、凭据键、日志目录与传输日志复制到新名字下；原文件保留，可重复运行。浏览器里的终端外观与快捷命令属于本地偏好，会回到默认值。
+- **检索面**：`locale/*.json` 的标题与描述、`package.json` 的 description 与 keywords 都换成用户会输入的原词（ssh / sftp / terminal / remote-server / port-forwarding / server-monitoring / session-log），中文按二元组切分也能命中「远程服务器」「终端」「端口转发」。
+- **升级命令**：先 `dsh plugin --profile <profile> remove` 掉旧包，再 `dsh plugin --profile <profile> add dsh-ssh-panel`；迁移脚本负责把服务器资源、已知主机指纹与凭据带过来。
+
 ## 0.7.0 — 2026-12-02
 
 **连接自带远端身份：模型连上服务器就知道「我是谁、我的 home 在哪、这是什么机器」，不必先把整台机器扫一遍。**
@@ -13,7 +24,7 @@
 - **`ssh_exec` 不再只说「登录目录」**：cwd 解析失败时报告 exec 通道真实的起始目录（这是一条精确答案，不是猜），并新增 `cwdSource`（`terminal` / `login-home` / `unknown`）。
 - **修掉 `pwd` 打印 `/proc/<pid>/cwd`**：解析器 cd 进 `/proc/<pid>/cwd` 之后 `$PWD` 没被修正，于是用户命令里一个普通的 `pwd` 会打印这个合成路径；现在 cd 之后再 `cd "$(pwd -P)"`。
 - **`ssh_exec({ login: true })`**：按登录 shell 语义（`"$SHELL" -lc`）执行，面板终端里由 profile 提供的 PATH（pyenv、conda、modules、`~/.local/bin`）才会出现；默认仍是非登录 shell（更快、不被 banner 污染），非 POSIX 家族会忽略并如实返回 `loginShellApplied: false`。
-- **不再把 home 抽象成 `~`**：文件面板路径栏显示 `/ → home → ops` 这样的绝对路径；exec 之后回填的合成提示符用真实目录，目录未知时干脆不打印路径，绝不伪造一个 `~`。（远端 shell 自己的 PS1 不动——那是服务器的配置，Harbor 不改写它。）
+- **不再把 home 抽象成 `~`**：文件面板路径栏显示 `/ → home → ops` 这样的绝对路径；exec 之后回填的合成提示符用真实目录，目录未知时干脆不打印路径，绝不伪造一个 `~`。（远端 shell 自己的 PS1 不动——那是服务器的配置，SSH 面板不改写它。）
 - **SFTP 认 `~` 与相对路径**：`sftp_list` 省略 `path` 直接列登录主目录，`~` / `~/sub` 由主机用它早已在用的 `realpath(".")` 答案展开；已绑定远端工作区时 `~` 被明确拒绝，而不是「先展开再越界」的含糊错误。
 - **状态与监控也回答「谁」**：`ssh_status` 头行变成 `ops@web-prod-03 · Debian …`（取缓存身份，零额外通道）；监控探针的 META 段新增 `user` / `home`，状态页显示 `ops@web-prod-03 · /home/ops`；终端 census 多记录一列 shell 的 uid。
 - **终端自报目录**：解析 OSC 7 / OSC 3008，`ssh_info` 会带上 `panel terminal is in: …`。仅用于展示：exec 的落点仍由 `/proc` 解析器决定，绝不用 shell 自己写的 marker 去定位命令。
@@ -73,7 +84,7 @@
 
 ### 终端、传输与性能修复
 
-- **面板终端与 registry id 不再混用**：`ssh_connect` / `ssh_connect_profile` 打开的是 Harbor 面板 PTY，其 id 不是 `terminal_send` / `terminal_read` 能解析的 registry session id。工具结果不再返回 `terminalSessionId`，`ssh_list` 不再把面板 id 当作可操作 id；系统提示、工具描述、README 与产品指南统一改为「先调 `terminal_open`（type 为 `harbor-ssh`），它复用同一条 PTY 并返回 registry id」。新增回归证明 `terminal_open` 确实复用面板 PTY。
+- **面板终端与 registry id 不再混用**：`ssh_connect` / `ssh_connect_profile` 打开的是 SSH 面板 PTY，其 id 不是 `terminal_send` / `terminal_read` 能解析的 registry session id。工具结果不再返回 `terminalSessionId`，`ssh_list` 不再把面板 id 当作可操作 id；系统提示、工具描述、README 与产品指南统一改为「先调 `terminal_open`（type 为 `ssh-panel-ssh`），它复用同一条 PTY 并返回 registry id」。新增回归证明 `terminal_open` 确实复用面板 PTY。
 - **`sftp_read` 的 `max_bytes` 在服务层封顶**：RPC schema 有 16 MiB 上限，但 agent 工具直接调 service，绕过 zod；现在服务层把它夹到 `MAX_FILE_READ_BYTES`（4 MiB），0 仍表示只读 0 字节，负数和 `NaN` 不再放大读取。
 - **移除未受本地路径保护的目录传输 RPC**：`sftpUploadDir` / `sftpDownloadDir` 仍由 agent 工具调用（工具层有 `requireLocalAgentPath` 审批），但不再作为 direct RPC 暴露；此前任何已认证客户端都能绕过本地路径守卫直接读写宿主文件。对应 Typert 方法与类型一并删除。
 - **目录下载不再跟随远端符号链接**：`walkRemoteDir` 用 `attrs.mode` 标记 symlink，`sftpDownloadDir` 把它列入 `failed` 并明确报「symbolic links are not followed」，与上传方向一致；嵌套的 `vendor -> /etc` 不会再被带出绑定根。
@@ -148,7 +159,7 @@
 
 ### 数据与生命周期修复（审查发现）
 
-- **切换服务器标签不再中断传输**：文件面板此前把任务列表与 `AbortController` 放在组件里，而 `HarborPanel` 用 `key={connectionId}` 重挂载它——切一次服务器标签就中止正在进行的上传，远端只剩半截文件且没有续传路径。传输状态改存 `src/client/file-transfers.js` 的模块级注册表（按连接分桶），只有显式取消会中止；上传槽与同名冲突对话框一并迁移，重挂载后对话框重新出现。附带修掉任务列表 50 条上限的 off-by-one（原本会停在 51 条）。
+- **切换服务器标签不再中断传输**：文件面板此前把任务列表与 `AbortController` 放在组件里，而 `SshPanel` 用 `key={connectionId}` 重挂载它——切一次服务器标签就中止正在进行的上传，远端只剩半截文件且没有续传路径。传输状态改存 `src/client/file-transfers.js` 的模块级注册表（按连接分桶），只有显式取消会中止；上传槽与同名冲突对话框一并迁移，重挂载后对话框重新出现。附带修掉任务列表 50 条上限的 off-by-one（原本会停在 51 条）。
 - **部分保存不再把 `verify` 降级成 `accept-new`**：`profileSaveRequestSchema` 曾给 `hostKeyMode` / `agentForward` 加 `.default()`，`profileSave` 又无条件下写，任何不重复携带这两个字段的调用（脚本、旧面板、直接调 API）都会把钉死的 `verify` 改回 TOFU。请求 schema 改为 optional，服务端省略即保留原值；`resource-backup-store` 的跳板机等价比较同步补上归一化，避免缺字段的旧备份被重复导入。
 - **远端文本写入原子化**：`sftpWriteFile` 与编辑器保存原来直接截断目标再写，链路中断或磁盘满就留下半截文件，下一次保存还会因「文件已变」的比对失败而永远存不回去。现在写同目录临时文件再 rename（优先 OpenSSH 的 `posix-rename` 扩展），失败只留临时文件；保留原文件权限位，目标是符号链接时替换解析后的真实路径。
 - **SCP 超时改为空闲超时**：`ScpReader` 的定时器原本是总时限且不随数据到达重置，任何超过 30 秒的传输必然失败——而 SCP 正是不支持 SFTP 的服务器唯一的文件通道。现在数据到达与通道 `drain` 都会重置，只有真正静默 30 秒才失败。
@@ -160,10 +171,10 @@
 ### 文档、CI 与收敛
 
 - **CI 落地**：新增 `.github/workflows/ci.yml`（Ubuntu + Node 22），每次推送到 `main` 与每个 PR 执行 `npm ci` → `npm run lint` → `npm run i18n:extract` → `npm run build` → `npm test`。INSTALL 里「CI 跑的就是这些」此前没有对应文件，现在有了。
-- **文档回到实现**：工具计数（Harbor 22 个 + 表格里另列宿主 6 个终端工具）、「功能开关」两组开关的实际生效方式（工具开关需重启，面板标签立即生效）、流式路由的前置条件（只需宿主 `webServer`，准入由宿主完成）、`release/*.zip` 是完整源码归档而非安装包、静态检查统一写 `npm run lint`、`install:dev` 的实际调用形式、`package-lock` 里落后的 typert peer 下限——全部按代码改。
+- **文档回到实现**：工具计数（SSH 面板 22 个 + 表格里另列宿主 6 个终端工具）、「功能开关」两组开关的实际生效方式（工具开关需重启，面板标签立即生效）、流式路由的前置条件（只需宿主 `webServer`，准入由宿主完成）、`release/*.zip` 是完整源码归档而非安装包、静态检查统一写 `npm run lint`、`install:dev` 的实际调用形式、`package-lock` 里落后的 typert peer 下限——全部按代码改。
 - **测试脚手架收敛**：`test/review-regressions.mjs` 整体删除——其中与 `terminal-pool` / `terminal-stream` 重复的断言不再保留，`changeDirectory` 与 `cwd-unavailable` 的独有覆盖移到 `test/change-directory.mjs`；两份 sshd 启动代码合并为 `test/support/start-test-sshd.mjs`；四份 `fakeTable` 合并为 `test/support/fake-table.mjs`；`test/helpers/` 并入 `test/support/`；`manifest.mjs` 不再在 `npm test` 里隐式构建（缺 `lib/` 时直接报错，免得审计的是陈旧产物）。
 - **导出与死代码**：`schemas.js` 里 30 个只在模块内使用的符号不再 `export`；宿主与客户端各一份的 `execPolicyLabel` 下沉到 `src/shared/`；`service-hub` 中无人读取的 `backendType` 删除；`.editorconfig` 的 `[*.py]` 与 `.gitignore` 里四条陈旧条目移除。
-- **旧终端集成删除**：`src/host/shell-integration.js` 与 `test/shell-integration.mjs` 移除；交互式终端现在只通过官方持久终端分组内的 `harbor-ssh` 后端提供，不再维护第二套 shell 集成与对应 RPC。
+- **旧终端集成删除**：`src/host/shell-integration.js` 与 `test/shell-integration.mjs` 移除；交互式终端现在只通过官方持久终端分组内的 `ssh-panel-ssh` 后端提供，不再维护第二套 shell 集成与对应 RPC。
 
 ### 冗余清理
 
@@ -186,9 +197,9 @@
 
 **审批有期限，执行策略跟随 DSH 权限模式。**
 
-- **审批不再无限等待**：DSH 的 approval seam 没有 TTL，Harbor 之前只把外层 signal 传进去。现在 `askOperatorApproval` 自己拥有 120 秒期限，并用 `Promise.race` 兜底；超时会中止审批 signal、让 DSH 撤下卡片、返回明确的 timeout deny，且不会记录一次性凭证；晚到的 `allowed-once` 也会被丢弃。覆盖 `ssh_exec`、`terminal_send`、`sftp_delete`。
+- **审批不再无限等待**：DSH 的 approval seam 没有 TTL，SSH 面板之前只把外层 signal 传进去。现在 `askOperatorApproval` 自己拥有 120 秒期限，并用 `Promise.race` 兜底；超时会中止审批 signal、让 DSH 撤下卡片、返回明确的 timeout deny，且不会记录一次性凭证；晚到的 `allowed-once` 也会被丢弃。覆盖 `ssh_exec`、`terminal_send`、`sftp_delete`。
 - **终端拆行不再绕过**：`terminal_send` 之前只检查当前这段 `text`，Agent 可以分两次输入 `r` 和 `m -rf ...` 再回车绕过黑名单。现在 gate 会在会话的输入行镜像上模拟本次发送，按回车提交的完整命令行判定，审批文案也展示完整行；未提交的片段不提前拦截，到真正提交时再检查。
-- **跟随 DSH 会话权限**：新增 `src/host/dsh-permission.js`，从 `permissionPresets` / `sandboxPolicy` / `approval` 读取本对话的模式，作为 Harbor 策略的上限：auto 让渡给 Auto review，danger-full-access 默认 allowAll，workspace-write 固定 standard，read-only 直接拒绝；没有权限预设时保持原行为。显式 Harbor 会话切换只能收紧，不能放宽。
+- **跟随 DSH 会话权限**：新增 `src/host/dsh-permission.js`，从 `permissionPresets` / `sandboxPolicy` / `approval` 读取本对话的模式，作为 SSH 面板策略的上限：auto 让渡给 Auto review，danger-full-access 默认 allowAll，workspace-write 固定 standard，read-only 直接拒绝；没有权限预设时保持原行为。显式 SSH 面板会话切换只能收紧，不能放宽。
 - **面板与设置**：策略胶囊显示「（DSH）」与当前模式，菜单禁用超过上限的档位；设置页说明 DSH 模式是上限；完全访问 + `never` 下收紧会提示无法再请求审批。
 - **测试**：新增 `test/dsh-permission.mjs`，扩展 `test/ask-gate.mjs` 覆盖 120 秒期限、晚到授权、只读/完全访问、SFTP 删除；`i18n`、`lint`、`build` 通过。
 
@@ -197,21 +208,21 @@
 **Agent 操作与右侧栏看板对齐：连接、终端与命令不再绕过面板。**
 
 - **根因**：0.5.0 把交互式终端交给官方工具后，只有 `terminal_open` 和 `ssh_connect_profile` 会创建终端 / 写入 `agentRevealId`；`ssh_connect`、`ssh_exec`、SFTP、转发与状态工具都不产生终端或 reveal。面板只把 pane view 里的连接画出来，因此这些操作在侧栏不可见；`ssh_exec` 的镜像又只在“本会话已有终端”时执行，于是命令只回到对话。
-- **统一可见性契约**：新增 `HarborService.touchAgentTarget`（绑定会话的 active connection、记录 per-conversation 活动、按会话 mint reveal、按需补开终端）。`ssh_connect` 连接后自动为当前对话开终端并在结果里返回 `terminalOpened` / `terminalSessionId`；`ssh_exec` 先确保终端再执行，命令与输出继续镜像；SFTP、转发与 `ssh_status` 也会揭示目标服务器但不强制开终端。
+- **统一可见性契约**：新增 `SshPanelService.touchAgentTarget`（绑定会话的 active connection、记录 per-conversation 活动、按会话 mint reveal、按需补开终端）。`ssh_connect` 连接后自动为当前对话开终端并在结果里返回 `terminalOpened` / `terminalSessionId`；`ssh_exec` 先确保终端再执行，命令与输出继续镜像；SFTP、转发与 `ssh_status` 也会揭示目标服务器但不强制开终端。
 - **状态语义**：服务器条圆点改为 transport 连通性；新增终端小图标（本对话是否有终端）与 Agent 活动脉冲（`agentActive` / `agentLastActivityAt` / `agentActivityKind`）。连接活着但本对话没有终端时，圆点不再显示成 idle。
 - **跨会话 reveal**：全局无 sessionId 的轮询与 `openTab(kind)` 改为 `conversation.session.header.actions` 内的会话级 watcher + `openTabIn(sessionId, kind)`；A 会话的 reveal 不再弹到 B 会话，切换回 A 时仍会重新检查。公告去重改为按会话，watcher 卸载时重置。
 - **测试**：新增 `test/agent-visibility.mjs`（connect/exec/sftp/status 的可见性与终端补开）、`test/connection-status.mjs`（三个状态维度独立）；更新 `pane-selection` 的会话归属断言与 `sidebar-integration` 的结构契约。全部 326 个测试通过。
 
 ## 0.5.0 — 2026-11-24
 
-**交互式终端改用 DSH 官方持久终端工具，插件名统一为 Harbor。**
+**交互式终端改用 DSH 官方持久终端工具，插件名统一为 SSH 面板。**
 
-- **复用官方终端**：新增 `lib/terminal-backend.js`，向 `ctx.terminals` 注册 `harbor-ssh` 后端。Agent 现在用官方 `terminal_open` / `terminal_send` / `terminal_read` / `terminal_signal` / `terminal_close` / `terminal_list` 操作 SSH 终端；Harbor 只负责 SSH 机制（连接、PTY、就绪判定、行分页、信号、清理）。
-- **组合层**：官方终端插件把 `terminals` 隔离在 `optional-persistent-terminals` 组里，同级插件看不到该服务。`cordis.patch.yml` 用 loader 的「按 group id 插入」把后端子行放进该组；该组不存在时只跳过这一行，Harbor 其余功能照常。
+- **复用官方终端**：新增 `lib/terminal-backend.js`，向 `ctx.terminals` 注册 `ssh-panel` 后端。Agent 现在用官方 `terminal_open` / `terminal_send` / `terminal_read` / `terminal_signal` / `terminal_close` / `terminal_list` 操作 SSH 终端；SSH 面板只负责 SSH 机制（连接、PTY、就绪判定、行分页、信号、清理）。
+- **组合层**：官方终端插件把 `terminals` 隔离在 `optional-persistent-terminals` 组里，同级插件看不到该服务。`cordis.patch.yml` 用 loader 的「按 group id 插入」把后端子行放进该组；该组不存在时只跳过这一行，其余功能照常。
 - **删除重复工具（27 → 22）**：移除 `ssh_read`、`ssh_write`、`ssh_terminal_sessions`、`ssh_terminal_context`、`ssh_shell_integration`。保留官方无对应的 `ssh_exec`、连接生命周期、SFTP、转发、批量、日志与状态工具。
-- **安全门保留并扩展**：`terminal_send` 若目标是 Harbor 的 SSH 会话，仍先经过服务器执行策略与操作者审批，危险命令不会因为换用官方工具而绕过。
+- **安全门保留并扩展**：`terminal_send` 若目标是 SSH 面板的 SSH 会话，仍先经过服务器执行策略与操作者审批，危险命令不会因为换用官方工具而绕过。
 - **接管语义**：你在面板里第一次敲键后该终端归你，Agent 的 `terminal_send` / `terminal_signal` 会被拒绝、只能 `terminal_read`；之后的 `terminal_open` 会另开一条 shell，不会抢回你正在用的那条。Agent 自己 `terminal_close` 时才关闭远端 shell。
-- **命名统一**：插件列表、侧栏标签、设置页、会话头提示与文档一律使用英文名 **Harbor**，不再使用「远程运维」「远程主机」等独立中文名；`engines.dsh` 提升到 `>=0.2.3-alpha.2`。
+- **命名统一**：插件列表、侧栏标签、设置页、会话头提示与文档一律使用英文名 **SSH panel**，不再使用「远程运维」「远程主机」等独立中文名；`engines.dsh` 提升到 `>=0.2.3-alpha.2`。
 - **测试**：新增 `test/terminal-backend.mjs`（spawn、行分页、send 等待原因、接管、关闭、信号）；移除已无宿主面的 `ssh-write` 与 `manual-terminal-context` 测试。
 
 ## 0.4.3 — 2026-11-23
@@ -219,7 +230,7 @@
 **状态页的每核柱条不再画到 CPU 卡片外面。**
 
 - **根因**：每核一根柱子，样式里写死 `gap: 3px` 与 `min-width: 2px`。128 核的主机光间隙就要 127 × 3 ≈ 381px，再加每根柱子 2px 的下限，这一行的最小宽度约 637px，而侧栏里 CPU 卡片的可用宽度只有 324px 左右——flex 把这一行卡在最小内容宽度上，柱条（连同卡片的 `scrollWidth`）就一路画到右边框之外。4 / 16 核的主机看不出问题，只有在核数多的机器上才暴露。
-- **修复**：`.hb-cores` 的间隙改为 `min(3px, calc(33% / var(--hb-core-count, 8)))`——仍以 3px 为上限，但随核数收缩，最多只占一行的三分之一；`.hb-core` 的 `min-width` 从 2px 改为 0，柱子可以继续变窄。核数由 `CoreBars` 通过内联变量 `--hb-core-count` 传进样式表。4 / 16 核的排布与修改前逐像素一致。
+- **修复**：`.sp-cores` 的间隙改为 `min(3px, calc(33% / var(--sp-core-count, 8)))`——仍以 3px 为上限，但随核数收缩，最多只占一行的三分之一；`.sp-core` 的 `min-width` 从 2px 改为 0，柱子可以继续变窄。核数由 `CoreBars` 通过内联变量 `--sp-core-count` 传进样式表。4 / 16 核的排布与修改前逐像素一致。
 - **回归测试**：`test/monitor-pane.mjs` 新增「每核柱条留在卡片内」一节，钉住间隙的上限与收缩、柱子不再有像素下限，以及核数确实传到了样式表。另在 280–520px 宽度、1–256 核下逐元素扫描确认没有任何元素越出卡片，状态页也不再出现横向滚动。
 
 ## 0.4.2 — 2026-11-23
@@ -228,7 +239,7 @@
 
 - **根因**：ssh2 是 CommonJS 包，宿主入口在模块加载时用 `import ssh2 from "ssh2"` 一次性取出 `Client`。DSH 的插件热更新会驱逐插件模块再重新导入（0.4.1 里“热更新只替换了宿主类、没重新导入 typert.js”说的就是这套机制），而 ssh2 作为依赖留在 `require` 缓存里跨过这次替换。重新加载时如果读到的 ssh2 导出还没写完（缺少 `Client` 的半成品），这个一次性绑定就永久是 `undefined`，之后每次建连都在 `newClient()` 抛 `TypeError: Client is not a constructor`——面板和 `ssh_*` 工具一起失效，只有重启 DSH 才能恢复。
 - **修复**：新增 `src/host/ssh2-client.js`；`newClient()` 改为**每次建连时**用 `createRequire(import.meta.url)("ssh2")` 读取 `Client`。`require` 返回的永远是加载完成的 `module.exports`，上一次拿到半成品也会在下一次自愈；同时兼容 `{ Client }` 与 `{ default: { Client } }` 两种导出形状。
-- **报错**：ssh2 真的缺失或没有 `Client` 时，给出 `harbor: the installed ssh2 package carries no Client constructor; reinstall dsh-harbor …`，不再让 V8 的笼统 TypeError 冒充连接错误。
+- **报错**：ssh2 真的缺失或没有 `Client` 时，给出 `ssh-panel: the installed ssh2 package carries no Client constructor; reinstall dsh-ssh-panel …`，不再让 V8 的笼统 TypeError 冒充连接错误。
 - **回归测试**：新增 `test/ssh2-interop.mjs`：普通 CJS 导出、interop 命名空间、半成品导出“下一次自愈”、缺包文案，以及用子进程复刻现场那条 `Client is not a constructor` 并证明新路径可用；`test/reconnect-recovery.mjs` 的互操作断言改为“建连时才解析”。
 - **升级提示**：已经加载进 DSH 进程的旧代码不会自己变化；更新插件后若仍看到旧报错，请重启 DSH。
 
@@ -237,7 +248,7 @@
 **在线编辑不再在远端留备份；插件热更新后状态页不再 404。**
 
 - **文件编辑**：保存仍然先读远端、比对编辑器打开时的内容，再读一次确认检查期间没有被改；不再生成 `.dsh-backup-*` 备份文件，也移除了「恢复上一个版本 / 恢复备份」入口、对应文案与 RPC 结果里的 `backup` 字段。一次在线编辑不会在远端目录里多出文件。
-- **状态监测 404（根因）**：DSH 的 typert loader 按包名缓存宿主清单；插件热更新只替换了宿主类，没有重新导入 `typert.js`。浏览器端新的 `systemStats` 在旧清单里不存在，`POST /api/harbor/systemStats` 于是返回 404——这不是 Tailscale 或 SSH 网络的问题。现在给 `systemStats` 补上 Typert 的 source-mode `Remote` 标记，Gateway 在严格清单缺失时通过源码回退仍能声明并分发该方法；全新启动继续使用严格清单，校验不受影响。
+- **状态监测 404（根因）**：DSH 的 typert loader 按包名缓存宿主清单；插件热更新只替换了宿主类，没有重新导入 `typert.js`。浏览器端新的 `systemStats` 在旧清单里不存在，`POST /api/ssh-panel/systemStats` 于是返回 404——这不是 Tailscale 或 SSH 网络的问题。现在给 `systemStats` 补上 Typert 的 source-mode `Remote` 标记，Gateway 在严格清单缺失时通过源码回退仍能声明并分发该方法；全新启动继续使用严格清单，校验不受影响。
 - **状态页呈现**：客户端识别 404 / 未挂载这类「宿主端没有这个接口」的错误，明确提示重启 DSH 后重试，并把轮询降到 30 秒一次；同时加单飞锁，慢链路下不会每 2 秒叠一个请求。
 - **采样健壮性**：采样超时改为从 `monitorProbeTimeoutMs` 读取（默认仍 4 秒）；探测期间 SSH 客户端被重连替换时，立即返回可重试的连接错误，而不是进入 2/4/8/30 秒失败退避。
 - **回归测试**：`sftp-editor-save` / `local-sshd-sftp` / `sftp-files-ui` 断言不产生备份；`monitor-service` 断言 source-mode 标记与重连语义；`monitor-pane` 断言 404 识别与慢退避；README、产品指南同步。
@@ -291,7 +302,7 @@
 - **更轻的安装**：运行期依赖只剩 `ssh2`；`zod` 打进 `lib/`，不再进入安装闭包，宿主包也不再内联数据库驱动。
 - **安全策略**：命令行里的破坏性 SQL（`DROP`、`TRUNCATE` 等）仍按「删除数据库数据或对象」拦截，`mysql -e` 之类的绕过同样命中规则。
 - **文案清理**：删除约 290 条不再使用的翻译；数据库相关的导航、设置开关、备份说明与引导文案同步更新。
-- **主题与配色**：离线预览按选择器保留浅色 / 深色两套色板，浅色主题也能拿到语义别名（`--dsw-alias-*`）；新增 `npm run theme:snapshot` 与 `test/theme-snapshot.mjs` 防回归（含引用不存在的宿主 token）。菜单表面改用真实存在的 `--dsw-menu-surface-fill`；深色下的错误提示与「失败」徽标改用随主题混合的 `--hb-err-soft`，不再是一块亮粉色。
+- **主题与配色**：离线预览按选择器保留浅色 / 深色两套色板，浅色主题也能拿到语义别名（`--dsw-alias-*`）；新增 `npm run theme:snapshot` 与 `test/theme-snapshot.mjs` 防回归（含引用不存在的宿主 token）。菜单表面改用真实存在的 `--dsw-menu-surface-fill`；深色下的错误提示与「失败」徽标改用随主题混合的 `--sp-err-soft`，不再是一块亮粉色。
 - **统一的确认对话框**：删除、放宽策略、覆盖配色等决定改由同一个主题化 Dialog 处理——取消获得焦点，危险操作用实心红——不再调用浏览器原生 `confirm`；新增 `test/confirmations.mjs` 防回归。
 - **布局与密度**：快捷命令与端口转发改用共享行组件与细分隔线，去掉逐行边框；转发地址不再被连接数徽标挤掉，停止按钮回归次要样式。窄侧栏下服务器条横向滚动时连接按钮不再被标签挤出视野，关闭标签改为真正的按钮，支持 Enter / Space。
 - **交互修复**：弹窗不再被后台轮询抢占输入焦点；字段标签与输入框正确关联；菜单支持方向键 / Home / End / Esc 与焦点回归；行内操作按钮不再误触整行；窄侧栏下图标签自动收起、文件操作栏换行；关闭最后一台服务器时回到终端空态。

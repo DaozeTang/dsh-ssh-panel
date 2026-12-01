@@ -3,11 +3,11 @@
  * which browsers deliver as a wheel event with ctrlKey) resizes every pooled
  * terminal. The size persists in localStorage so it survives reloads.
  *
- * Pure logic lives here so it can be unit-tested without a DOM; HarborPanel.jsx
+ * Pure logic lives here so it can be unit-tested without a DOM; SshPanel.jsx
  * wires it to the container and the terminal pool.
  */
 
-export const TERMINAL_FONT_SIZE_KEY = "dsh-harbor.terminal-font-size.v1";
+export const TERMINAL_FONT_SIZE_KEY = "dsh-ssh-panel.terminal-font-size.v1";
 export const DEFAULT_TERMINAL_FONT_SIZE = 13;
 export const MIN_TERMINAL_FONT_SIZE = 8;
 export const MAX_TERMINAL_FONT_SIZE = 28;

@@ -7,7 +7,7 @@ import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { SessionLogStore } from "../../../src/host/terminal/session-log.js";
 import { TransferTasks } from "../../../src/host/files/transfer-tasks.js";
 import { SshTerminalSession } from "../../../src/host/terminal/backend.js";
@@ -15,7 +15,7 @@ import { MAX_CONNECTIONS } from "../../../src/host/service/constants.js";
 
 /** Prototype stub: never runs the constructor, so tests wire what they use. */
 function makeService(extra = {}) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = { maxBufferBytes: 65536, maxCommandOutputBytes: 65536 };
   service.connections = new Map();
   service.sessions = new Map();

@@ -14,7 +14,7 @@ import * as React from "react";
 import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, Icon, Menu, MenuItem, MenuLabel, MenuSeparator } from "../../ui/kit.jsx";
 import { TIER_ORDER, execPolicyLabel, execPolicyLooseningDetail } from "./exec-policy-ui.js";
-import { harborUiSetError } from "../../state/store.js";
+import { sshPanelUiSetError } from "../../state/store.js";
 import { t } from "../../../i18n/core.js";
 
 const TIER_ICON = { standard: "shield-outline", custom: "sliders-two-outline", allowAll: "warning-outline" };
@@ -30,7 +30,7 @@ function dshCeilingLabel(ceiling) {
 }
 
 /**
- * Which Harbor tiers this session's DSH mode still permits. Auto and read-only
+ * Which SSH panel tiers this session's DSH mode still permits. Auto and read-only
  * own the decision; workspace-write is a hard standard ceiling; full access
  * still lets the operator tighten. Absent DSH info keeps the old menu.
  */
@@ -67,7 +67,7 @@ export function PolicyMenu({ api, connectionId, sessionId }) {
     try {
       setInfo(await api.execPolicySet(connectionId, tier, sessionId));
     } catch (error) {
-      harborUiSetError(t(`无法切换执行策略：${error?.message ?? String(error)}`));
+      sshPanelUiSetError(t(`无法切换执行策略：${error?.message ?? String(error)}`));
     } finally {
       setBusy(false);
     }
@@ -96,7 +96,7 @@ export function PolicyMenu({ api, connectionId, sessionId }) {
         icon={dsh?.ceiling === "auto" ? "sparkle" : dsh?.ceiling === "readOnly" ? "eye-outline" : TIER_ICON[tier]}
         onClick={() => { if (!open) refresh(); setOpen((value) => !value); }}
         title={t("AI 命令执行策略（仅操作者可切换，仅对当前对话生效）")}
-        style={tier === "allowAll" && dsh?.ceiling !== "auto" ? { color: "var(--hb-err)" } : undefined}
+        style={tier === "allowAll" && dsh?.ceiling !== "auto" ? { color: "var(--sp-err)" } : undefined}
       >
         {dsh?.ceiling === "auto" ? t("自动审查") : dsh?.ceiling === "readOnly" ? t("只读") : execPolicyLabel(tier)}{suffix}
       </Button>
@@ -114,26 +114,26 @@ export function PolicyMenu({ api, connectionId, sessionId }) {
           </MenuItem>
  ))}
         <MenuSeparator />
-        <div className="hb-quiet" style={{ padding: "2px 8px 6px", lineHeight: 1.5 }}>
+        <div className="sp-quiet" style={{ padding: "2px 8px 6px", lineHeight: 1.5 }}>
           {info === null
             ? t("正在读取当前策略…")
             : dsh !== null
               ? dsh.ceiling === "auto"
-                ? t("DSH 会话为自动审查；Auto review 接管执行审查，Harbor 不再额外拦截。")
+                ? t("DSH 会话为自动审查；Auto review 接管执行审查，SSH 面板不再额外拦截。")
                 : dsh.ceiling === "readOnly"
-                  ? t("DSH 会话为只读；危险命令直接拒绝，Harbor 不再请求审批。")
+                  ? t("DSH 会话为只读；危险命令直接拒绝，SSH 面板不再请求审批。")
                   : dsh.ceiling === "standard"
-                    ? t("DSH 会话为仅工作区写；Harbor 只能使用标准档，不能再放宽。")
-                    : t("DSH 会话为完全访问；Harbor 默认不额外拦截，可在本会话内收紧。")
+                    ? t("DSH 会话为仅工作区写；SSH 面板只能使用标准档，不能再放宽。")
+                    : t("DSH 会话为完全访问；SSH 面板默认不额外拦截，可在本会话内收紧。")
               : t(`来源：${info.source === "session" ? t("本会话") : info.source === "profile" ? t("服务器") : info.source === "global" ? t("全局") : t("默认")}`)}
         </div>
         {info !== null && dsh !== null && (
-          <div className="hb-quiet" style={{ padding: "0 8px 6px", lineHeight: 1.5 }}>
-            {t(`Harbor 层级：${execPolicyLabel(tier)}；DSH 上限：${dshCeilingLabel(dsh.ceiling)}。`)}
+          <div className="sp-quiet" style={{ padding: "0 8px 6px", lineHeight: 1.5 }}>
+            {t(`SSH 面板层级：${execPolicyLabel(tier)}；DSH 上限：${dshCeilingLabel(dsh.ceiling)}。`)}
           </div>
         )}
         {info !== null && dsh?.ceiling === "allowAll" && dsh.approval === "never" && tier !== "allowAll" && (
-          <div className="hb-quiet" style={{ padding: "0 8px 6px", lineHeight: 1.5 }}>
+          <div className="sp-quiet" style={{ padding: "0 8px 6px", lineHeight: 1.5 }}>
             {t("注意：DSH 完全访问的审批策略为 never，收紧后危险命令会被直接拒绝，无法在会话内请求授权。")}
           </div>
         )}
@@ -156,12 +156,12 @@ export function PolicyMenu({ api, connectionId, sessionId }) {
           </>
         }
       >
-        <div className="hb-stack">
-          <div className="hb-inline">
+        <div className="sp-stack">
+          <div className="sp-inline">
             <Icon name="warning-triangle-outline" size={16} />
             <span>{t(`当前：${execPolicyLabel(tier)} → ${execPolicyLabel(confirmTier ?? tier)}`)}</span>
           </div>
-          <div className="hb-secondary" style={{ fontSize: 12, lineHeight: 1.6 }}>
+          <div className="sp-secondary" style={{ fontSize: 12, lineHeight: 1.6 }}>
             {execPolicyLooseningDetail(confirmTier ?? tier, info?.allow?.length ?? 0)}
           </div>
         </div>

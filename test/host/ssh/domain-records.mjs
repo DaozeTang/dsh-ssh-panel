@@ -11,7 +11,7 @@
 // (src/host/ssh/hostkey.js).
 import assert from "node:assert/strict";
 import { Service } from "@deepseek-ai/cordis";
-import HarborService, {
+import SshPanelService, {
   credentialDomainSpec,
   knownHostDomainSpec,
   loadSettingsRecord,
@@ -22,7 +22,7 @@ import { fakeTable } from "../../support/fake-table.mjs";
 
 /** Service shell carrying only what the credential save path touches. */
 function makeService({ credentials }) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = { maxBufferBytes: 65536 };
   service.connections = new Map();
   service.ctx = {
@@ -89,12 +89,12 @@ function makeService({ credentials }) {
 // ── settings: autoApplySystemLanguage pin round-trips and is reported ────────
 {
   const settings = fakeTable();
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.settingsTable = settings;
   service.language = null;
   service.autoApplySystemLanguage = true;
 
-  // The pin is an operator edit of harbor_settings.json; the boot-time schema
+  // The pin is an operator edit of ssh_panel_settings.json; the boot-time schema
   // must keep it (a stripped flag would silently re-enable auto-follow and the
   // stored language would be overwritten again on the next load).
   const pinnedSource = { language: "en", autoApplySystemLanguage: false };
@@ -133,7 +133,7 @@ function makeService({ credentials }) {
 {
   const settings = fakeTable();
   // A record written by an older build: no flag. The boot path must persist
-  // the explicit "true" so the operator sees the knob in harbor_settings.json
+  // the explicit "true" so the operator sees the knob in ssh_panel_settings.json
   // and can flip it; without this the file would keep a hidden default.
   settings.put("main", { language: "zh", updatedAt: "2026-10-06T00:00:00.000Z" });
 
@@ -156,7 +156,7 @@ function makeService({ credentials }) {
   const settings = fakeTable();
   const start = async () => {
     const names = [];
-    const service = Object.create(HarborService.prototype);
+    const service = Object.create(SshPanelService.prototype);
     service.config = {};
     service.ctx = {
       effect() {},

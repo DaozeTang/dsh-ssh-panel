@@ -18,7 +18,7 @@ import net from "node:net";
 import { Duplex } from "node:stream";
 import ssh2 from "ssh2";
 import { generateKeyPairSync } from "node:crypto";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { planBannerRepair, isIdentMismatchError } from "../../../src/host/ssh/banner.js";
 
 const { Server, Client } = ssh2;
@@ -190,7 +190,7 @@ const closeSrv = (srv) => new Promise((r) => { try { srv.destroy(); } catch {} s
 
 /** Bare service instance: no storage or ctx wiring needed for a connect. */
 function makeService(t) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   // This test drives the REAL connect/openSession path, so the default
   // recording would write a session log into the user's log directory on every
   // run — test residue in a panel meant for the operator's own sessions.

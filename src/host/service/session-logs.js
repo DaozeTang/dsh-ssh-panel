@@ -77,7 +77,7 @@ export const withSessionLogs = (Base) => class extends Base {
   sessionLogStore() {
     if (this.config.sessionLogEnabled === false) return null;
     if (this.sessionLogs === undefined || this.sessionLogs === null) {
-      const dir = this.config.sessionLogDir ?? joinPath(homedir(), ".dsh", "harbor-logs");
+      const dir = this.config.sessionLogDir ?? joinPath(homedir(), ".dsh", "ssh-panel-logs");
       this.sessionLogs = new SessionLogStore({ dir });
       // Enforce the total budget the store documents, including files written
       // by a previous run; firing this once per process is enough.

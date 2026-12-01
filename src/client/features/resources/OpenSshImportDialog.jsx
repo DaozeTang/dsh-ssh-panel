@@ -57,9 +57,9 @@ export function OpenSshImportDialog({ api, groups, profiles, onClose, onImported
         </>
       }
     >
-      <div className="hb-stack">
-        {!preview && !error && <div className="hb-quiet" role="status">{t("处理中…")}</div>}
-        {preview?.entries.length === 0 && <div className="hb-quiet">{t("没有找到可列出的 SSH 主机。")}</div>}
+      <div className="sp-stack">
+        {!preview && !error && <div className="sp-quiet" role="status">{t("处理中…")}</div>}
+        {preview?.entries.length === 0 && <div className="sp-quiet">{t("没有找到可列出的 SSH 主机。")}</div>}
         {preview?.entries.length > 0 && !result && <>
           <Field label={t("分组")}>
             <Select
@@ -69,7 +69,7 @@ export function OpenSshImportDialog({ api, groups, profiles, onClose, onImported
               options={[{ value: "", label: t("未分组") }, ...groups.map((item) => ({ value: item.groupId, label: item.name }))]}
             />
           </Field>
-          <div className="hb-settings-scroll hb-settings-list">
+          <div className="sp-settings-scroll sp-settings-list">
             {preview.entries.map((entry) => (
               <Row
                 key={entry.name}
@@ -77,7 +77,7 @@ export function OpenSshImportDialog({ api, groups, profiles, onClose, onImported
                   <Checkbox
                     checked={selected.has(entry.name)}
                     disabled={busy || entry.existing || entry.unsupported}
-                    label={<span className="hb-visually-hidden">{entry.name}</span>}
+                    label={<span className="sp-visually-hidden">{entry.name}</span>}
                     onChange={(checked) => {
                       setSelected((previous) => {
                         const next = new Set(previous);
@@ -91,7 +91,7 @@ export function OpenSshImportDialog({ api, groups, profiles, onClose, onImported
                 title={entry.name}
                 meta={
                   <>
-                    <span className="hb-mono">{entry.username}@{entry.host}:{entry.port}</span>
+                    <span className="sp-mono">{entry.username}@{entry.host}:{entry.port}</span>
                     {entry.hops.length > 0 && <Badge mono title={t("跳板机（ProxyJump）")}>{entry.hops.join(" → ")}</Badge>}
                     {entry.existing && <Badge>{t("已存在")}</Badge>}
                     {entry.unsupported && <Badge tone="warn">{t("配置暂不支持")} · {entry.issues.join(", ")}</Badge>}
@@ -114,17 +114,17 @@ export function OpenSshImportDialog({ api, groups, profiles, onClose, onImported
         </>}
         {error !== "" && <ErrorNote>{error}</ErrorNote>}
         {result && (
-          <div className="hb-stack" role="status">
+          <div className="sp-stack" role="status">
             <div>{t(`已导入 ${result.created} 台服务器。`)}</div>
-            {result.keysImported > 0 && <div className="hb-quiet">{t(`已自动导入 ${result.keysImported} 个私钥。`)}</div>}
+            {result.keysImported > 0 && <div className="sp-quiet">{t(`已自动导入 ${result.keysImported} 个私钥。`)}</div>}
             {result.passphraseRequired.length > 0 && (
-              <div className="hb-quiet">{t("以下服务器的私钥已导入，但需要补填私钥口令：")}{result.passphraseRequired.join(", ")}</div>
+              <div className="sp-quiet">{t("以下服务器的私钥已导入，但需要补填私钥口令：")}{result.passphraseRequired.join(", ")}</div>
             )}
-            {result.skipped.length > 0 && <div className="hb-quiet">{t("已存在")} · {result.skipped.join(", ")}</div>}
+            {result.skipped.length > 0 && <div className="sp-quiet">{t("已存在")} · {result.skipped.join(", ")}</div>}
             {result.details.length > 0 && (
-              <div className="hb-settings-scroll hb-stack hb-stack--tight">
+              <div className="sp-settings-scroll sp-stack sp-stack--tight">
                 {result.details.map(({ name, reason, items }) => (
-                  <div key={name} className="hb-quiet">
+                  <div key={name} className="sp-quiet">
                     {name} · {{ unsupported: t("配置暂不支持"), cycle: t("跳板链存在循环"), repeated: t("跳板链包含重复服务器"), missing: t("缺少可用跳板："), save: t("保存服务器失败"), key: t("导入私钥失败") }[reason]} {items.join(", ")}
                   </div>
                 ))}

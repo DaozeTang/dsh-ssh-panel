@@ -31,14 +31,14 @@ export function TransferTasks({
   return (
     <Fragment>
       {agentTasks.length > 0 && (
-        <div className="hb-files__section">
+        <div className="sp-files__section">
           <Section title={t("AI 上传任务")}>
-            <div className="hb-files__tasks">
+            <div className="sp-files__tasks">
               {agentTasks.map((task) => (
-                <div key={task.id} className="hb-files__task" role="status">
-                  <div className="hb-files__taskline">
-                    <span className="hb-truncate" title={task.id}>{task.source.split(/[\\/]/).pop()} → {task.target}</span>
-                    <span className="hb-spacer" />
+                <div key={task.id} className="sp-files__task" role="status">
+                  <div className="sp-files__taskline">
+                    <span className="sp-truncate" title={task.id}>{task.source.split(/[\\/]/).pop()} → {task.target}</span>
+                    <span className="sp-spacer" />
                     {task.status === "running" && (
                       <IconButton
                         icon="stop-fill"
@@ -57,7 +57,7 @@ export function TransferTasks({
                       />
                     )}
                   </div>
-                  <div className="hb-quiet">
+                  <div className="sp-quiet">
                     {task.status === "running" ? t("进行中") : task.status === "done" ? t("已完成") : task.status === "cancelled" ? t("已取消") : t("失败")}
                     {task.error ? ` · ${task.error}` : ""}
                   </div>
@@ -65,7 +65,7 @@ export function TransferTasks({
                     <ProgressBar value={task.sent ?? 0} max={Math.max(task.total ?? 1, 1)} label={task.id} />
                   )}
                   {(task.status === "failed" || task.status === "cancelled") && (
-                    <div className="hb-quiet">{t("可使用任务 ID 续传")}：{task.id}</div>
+                    <div className="sp-quiet">{t("可使用任务 ID 续传")}：{task.id}</div>
                   )}
                 </div>
               ))}
@@ -75,7 +75,7 @@ export function TransferTasks({
       )}
 
       {tasks.length > 0 && (
-        <div className="hb-files__section">
+        <div className="sp-files__section">
           <Section
             title={t("传输任务")}
             action={
@@ -84,26 +84,26 @@ export function TransferTasks({
               </Button>
             }
           >
-            <div className="hb-files__tasks">
+            <div className="sp-files__tasks">
               {tasks.map((task) => (
-                <div key={task.id} className="hb-files__task" role="status">
-                  <div className="hb-files__taskline">
+                <div key={task.id} className="sp-files__task" role="status">
+                  <div className="sp-files__taskline">
                     <Badge tone={task.status === "failed" ? "err" : task.status === "done" ? "ok" : "neutral"}>
                       {task.kind === "upload" ? t("上传") : t("下载")}
                     </Badge>
-                    <span className="hb-truncate" title={task.name}>{task.name}</span>
-                    <span className="hb-spacer" />
+                    <span className="sp-truncate" title={task.name}>{task.name}</span>
+                    <span className="sp-spacer" />
                     {task.status === "running" && task.cancellable === true && (
                       <IconButton icon="stop-fill" size="sm" label={t("取消")} onClick={() => onCancelTask(task.id)} />
                     )}
                   </div>
-                  <div className="hb-quiet">
+                  <div className="sp-quiet">
                     {taskStatus(task)}
                     {task.skipped > 0 ? ` · ${t(`已跳过 ${task.skipped} 个文件`)}` : ""}
                     {task.error ? ` · ${task.error}` : ""}
                   </div>
                   {task.status === "running" && !task.verifying && !task.resuming && task.kind === "download" && task.speed > 0 && (
-                    <div className="hb-quiet hb-numeric">
+                    <div className="sp-quiet sp-numeric">
                       {formatBytes(task.sent)}
                       {task.total !== null && task.total !== undefined ? ` / ${formatBytes(task.total)}` : ""}
                       {` · ${formatBytes(task.speed)}/s`}
@@ -120,7 +120,7 @@ export function TransferTasks({
                         label={t("正在计算远端校验值…")}
                       />
                       {task.verification !== undefined && task.verification !== null && (
-                        <div className="hb-quiet hb-numeric">{formatBytes(task.verification.bytes)} / {formatBytes(task.verification.total)}</div>
+                        <div className="sp-quiet sp-numeric">{formatBytes(task.verification.bytes)} / {formatBytes(task.verification.total)}</div>
                       )}
                     </Fragment>
                   ) : task.total !== null && task.total !== undefined ? (
@@ -136,14 +136,14 @@ export function TransferTasks({
       {/* Unfinished downloads live next to the transfer list: they are a
         * transfer state, not a property of the listing. */}
       {checkpoints.length > 0 && (
-        <div className="hb-files__section">
+        <div className="sp-files__section">
           <Section title={t("未完成的下载")}>
-            <div className="hb-files__tasks">
+            <div className="sp-files__tasks">
               {checkpoints.map((checkpoint) => (
-                <div key={checkpoint.id} className="hb-files__task">
-                  <div className="hb-files__taskline">
-                    <span className="hb-files__grow hb-mono hb-truncate" title={checkpoint.path}>{checkpoint.path}</span>
-                    <span className="hb-quiet hb-numeric">{formatBytes(checkpoint.offset)} / {formatBytes(checkpoint.total)}</span>
+                <div key={checkpoint.id} className="sp-files__task">
+                  <div className="sp-files__taskline">
+                    <span className="sp-files__grow sp-mono sp-truncate" title={checkpoint.path}>{checkpoint.path}</span>
+                    <span className="sp-quiet sp-numeric">{formatBytes(checkpoint.offset)} / {formatBytes(checkpoint.total)}</span>
                     <IconButton icon="play-outline" size="sm" label={t("续传")} onClick={() => { void onResumeCheckpoint(checkpoint); }} />
                     <IconButton
                       icon="trash-outline"

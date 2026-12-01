@@ -18,8 +18,8 @@ export function ScpPane({
 }) {
   const scpFileInputRef = useRef(null);
   return (
-    <div className="hb-files hb-files__scp">
-      <div className="hb-inline" style={{ alignItems: "flex-start" }}>
+    <div className="sp-files sp-files__scp">
+      <div className="sp-inline" style={{ alignItems: "flex-start" }}>
         <Notice icon="warning-triangle-outline">
           {t("SFTP 子系统不可用，已切换到 SCP 兼容模式。仅支持单文件上传和下载，需填写远端完整路径。")}
         </Notice>
@@ -27,7 +27,7 @@ export function ScpPane({
           {t("重试 SFTP")}
         </Button>
       </div>
-      {scpReason !== "" && <div className="hb-quiet">{scpReason}</div>}
+      {scpReason !== "" && <div className="sp-quiet">{scpReason}</div>}
       {error !== null && (
         <ErrorNote action={<IconButton icon="close-outline" size="sm" label={t("关闭")} onClick={onDismissError} />}>
           {error}
@@ -35,11 +35,11 @@ export function ScpPane({
       )}
       <Card title={t("上传文件")}>
         <Field label={t("本地文件")}>
-          <div className="hb-inline">
+          <div className="sp-inline">
             <Button variant="secondary" size="sm" icon="folder-open-outline" onClick={() => scpFileInputRef.current?.click()}>
               {t("选择文件")}
             </Button>
-            <span className="hb-quiet hb-truncate">{uploadFile === null ? t("未选择文件") : uploadFile.name}</span>
+            <span className="sp-quiet sp-truncate">{uploadFile === null ? t("未选择文件") : uploadFile.name}</span>
           </div>
           <input
             ref={scpFileInputRef}
@@ -56,8 +56,8 @@ export function ScpPane({
             mono
           />
         </Field>
-        <div className="hb-inline">
-          <span className="hb-spacer" />
+        <div className="sp-inline">
+          <span className="sp-spacer" />
           <Button variant="primary" icon="upload-outline" busy={busy} disabled={!uploadFile || !uploadPath.trim()} onClick={onUpload}>
             {t("上传")}
           </Button>
@@ -73,8 +73,8 @@ export function ScpPane({
             mono
           />
         </Field>
-        <div className="hb-inline">
-          <span className="hb-spacer" />
+        <div className="sp-inline">
+          <span className="sp-spacer" />
           <Button variant="primary" icon="download-outline" busy={busy} disabled={!downloadPath.trim()} onClick={onDownload}>
             {t("下载")}
           </Button>

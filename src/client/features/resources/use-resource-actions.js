@@ -10,7 +10,7 @@
 import { useState } from "react";
 import { confirmAction } from "../../ui/kit.jsx";
 import { t } from "../../../i18n/core.js";
-import { harborUiRequestSurface, harborUiSetError, harborUiSetProjectTarget } from "../../state/store.js";
+import { sshPanelUiRequestSurface, sshPanelUiSetError, sshPanelUiSetProjectTarget } from "../../state/store.js";
 import { requestPaneOpen } from "../../state/pane-selection.js";
 
 export function useResourceActions({ api, refresh, setError, markConnected }) {
@@ -31,7 +31,7 @@ export function useResourceActions({ api, refresh, setError, markConnected }) {
       const session = await api.openSession(connection.connectionId, 100, 30, { openedBy: "panel" });
       if (profile.defaultProjectPath) {
         await api.changeDirectory(session.sessionId, profile.defaultProjectPath);
-        harborUiSetProjectTarget(connection.connectionId, profile.defaultProjectPath);
+        sshPanelUiSetProjectTarget(connection.connectionId, profile.defaultProjectPath);
       }
       // This page owns no pane, so queue the connection for one to pick up and
       // ask the host to reveal the terminal. Without both halves a connect here
@@ -40,13 +40,13 @@ export function useResourceActions({ api, refresh, setError, markConnected }) {
       markConnected(profile);
       // A successful connect must clear any stale panel error (e.g. an earlier
       // host-key mismatch) so the error bar doesn't linger after recovery.
-      harborUiSetError(null);
-      harborUiRequestSurface();
+      sshPanelUiSetError(null);
+      sshPanelUiRequestSurface();
       await refresh();
     } catch (cause) {
       if (cause?.code === "connect-cancelled") return;
       const message = cause?.message ?? String(cause);
-      harborUiSetError(message);
+      sshPanelUiSetError(message);
       setError(message);
     } finally {
       setConnecting(null);

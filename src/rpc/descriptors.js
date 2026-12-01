@@ -1,13 +1,13 @@
 /**
- * Invocation descriptors for the `harbor` Remote — one source of truth
+ * Invocation descriptors for the `ssh-panel` Remote — one source of truth
  * consumed by both the host TYPERT manifest (typert.js) and the client
  * contribution (remote.js), mirroring the shape the repo's typert generator
  * emits.
  */
 import * as S from "./schemas.js";
 
-const PACKAGE = "dsh-harbor";
-const NS = "harbor";
+const PACKAGE = "dsh-ssh-panel";
+const NS = "ssh-panel";
 
 function def(method, requestSchema, requestType, resultSchema, resultType, options = {}) {
   return {

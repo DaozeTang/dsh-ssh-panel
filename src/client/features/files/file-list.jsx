@@ -19,9 +19,9 @@ export function FileList({
 }) {
   if (entries === null) {
     return connectionId ? (
-      <div className="hb-files__center">
+      <div className="sp-files__center">
         <Spinner label={t("加载中…")} />
-        <span className="hb-quiet">{t("加载中…")}</span>
+        <span className="sp-quiet">{t("加载中…")}</span>
       </div>
     ) : (
       <EmptyState icon="folder-open-outline" title={t("请连接服务器")} text={t("连接服务器后即可浏览远端文件。")} />
@@ -29,7 +29,7 @@ export function FileList({
   }
   if (listError !== null) {
     return (
-      <div className="hb-files__center">
+      <div className="sp-files__center">
         <ErrorNote action={<Button variant="secondary" size="sm" icon="refresh-outline" onClick={onRetryList}>{t("重试")}</Button>}>
           {listError}
         </ErrorNote>
@@ -60,15 +60,15 @@ export function FileList({
     <Fragment>
       {cwd !== "/" && (
         <div
-          className="hb-file hb-files__row hb-file--up"
+          className="sp-file sp-files__row sp-file--up"
           role="button"
           tabIndex={0}
           title={t("上级目录")}
           onClick={onGoUp}
           onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onGoUp(); } }}
         >
-          <span className="hb-file__icon"><Icon name="chevron-up-outline" size={14} /></span>
-          <span className="hb-file__name">..</span>
+          <span className="sp-file__icon"><Icon name="chevron-up-outline" size={14} /></span>
+          <span className="sp-file__name">..</span>
         </div>
       )}
       {sortedEntries.map((entry) => {
@@ -76,7 +76,7 @@ export function FileList({
         return (
           <div
             key={entry.name}
-            className="hb-file hb-files__row"
+            className="sp-file sp-files__row"
             data-selected={isSelected ? "true" : "false"}
             data-dir={entry.isDirectory ? "true" : "false"}
             role="button"
@@ -91,15 +91,15 @@ export function FileList({
               if (entry.isDirectory) onOpenEntry(entry); else void onDownload(entry);
             }}
           >
-            <span className="hb-file__icon"><Icon name={entry.isDirectory ? "folder-open-outline" : "file"} size={14} /></span>
-            <span className="hb-file__name">{entry.name}</span>
-            <span className="hb-file__meta">
+            <span className="sp-file__icon"><Icon name={entry.isDirectory ? "folder-open-outline" : "file"} size={14} /></span>
+            <span className="sp-file__name">{entry.name}</span>
+            <span className="sp-file__meta">
               <span>{entry.isDirectory ? "—" : formatBytes(entry.size)}</span>
               <span>{entry.mtime > 0 ? formatWhen(entry.mtime) : "—"}</span>
-              <span className="hb-files__perm">{modeString(entry.mode)}</span>
+              <span className="sp-files__perm">{modeString(entry.mode)}</span>
             </span>
             <span
-              className="hb-files__actions"
+              className="sp-files__actions"
               onClick={(event) => event.stopPropagation()}
               onDoubleClick={(event) => event.stopPropagation()}
             >

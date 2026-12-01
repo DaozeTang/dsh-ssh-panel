@@ -76,8 +76,8 @@ assert.equal(MAX_EDITABLE_BYTES, 10 * 1024 * 1024);
 
 // ── favorites store ─────────────────────────────────────────────────────────
 {
-  assert.equal(favoritesKey({ host: "10.0.0.1", port: 22, username: "ops" }), "dsh-harbor:sftp-favorites:ops@10.0.0.1:22");
-  assert.equal(favoritesKey({ host: "10.0.0.1", port: 2222 }), "dsh-harbor:sftp-favorites:-@10.0.0.1:2222");
+  assert.equal(favoritesKey({ host: "10.0.0.1", port: 22, username: "ops" }), "dsh-ssh-panel:sftp-favorites:ops@10.0.0.1:22");
+  assert.equal(favoritesKey({ host: "10.0.0.1", port: 2222 }), "dsh-ssh-panel:sftp-favorites:-@10.0.0.1:2222");
   assert.equal(favoritesKey({ port: 22 }), null, "a connection without a host has no stable key");
   assert.equal(favoritesKey(undefined), null);
 
@@ -114,7 +114,7 @@ assert.equal(MAX_EDITABLE_BYTES, 10 * 1024 * 1024);
 
 // ── JSX contract: the panel wires exactly these behaviours ──────────────────
 {
-  const files = await readFile(new URL("../../../../src/client/features/files/HarborFiles.jsx", import.meta.url), "utf8");
+  const files = await readFile(new URL("../../../../src/client/features/files/SshPanelFiles.jsx", import.meta.url), "utf8");
   const editorHook = await readFile(new URL("../../../../src/client/features/files/hooks/useEditor.js", import.meta.url), "utf8");
   const rowMenu = await readFile(new URL("../../../../src/client/features/files/file-row-menu.jsx", import.meta.url), "utf8");
   const toolbar = await readFile(new URL("../../../../src/client/features/files/file-toolbar.jsx", import.meta.url), "utf8");
@@ -145,23 +145,23 @@ assert.equal(MAX_EDITABLE_BYTES, 10 * 1024 * 1024);
     assert.match(source, pattern, `file browser: ${label}`);
   }
   assert.doesNotMatch(files, /lastSave|restoreBackup|dsh-backup|恢复备份|恢复上一个版本/,
-    "HarborFiles.jsx: online editing never creates or offers a backup/version of the remote file");
-  // Every Harbor-drawn surface shows a path the operator and the model can act
+    "SshPanelFiles.jsx: online editing never creates or offers a backup/version of the remote file");
+  // Every SSH panel-drawn surface shows a path the operator and the model can act
   // on; "~" is a shell convention SFTP would never expand, so no label may be
   // smuggled in beside the absolute path.
   assert.doesNotMatch(toolbar, /homePath/, "file-toolbar.jsx: the path bar takes no home label");
   assert.doesNotMatch(listHook, /homePath/, "useFileList.js: the listing keeps no home label to pass down");
 
-  const panel = await readFile(new URL("../../../../src/client/shell/HarborPanel.jsx", import.meta.url), "utf8");
+  const panel = await readFile(new URL("../../../../src/client/shell/SshPanel.jsx", import.meta.url), "utf8");
   assert.match(
     panel,
-    /<HarborFiles\s+key=\{active\.connectionId\}/,
-    "HarborPanel.jsx: the file pane is remounted per connection, so listing/selection state cannot leak across servers"
+    /<SshPanelFiles\s+key=\{active\.connectionId\}/,
+    "SshPanel.jsx: the file pane is remounted per connection, so listing/selection state cannot leak across servers"
   );
   assert.match(
     panel,
     /ui\.projectTarget\.path : undefined/,
-    "HarborPanel.jsx: with no project target the pane resolves its own start directory instead of being handed /"
+    "SshPanel.jsx: with no project target the pane resolves its own start directory instead of being handed /"
   );
 }
 
@@ -179,8 +179,8 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
   let root;
   try {
     const bundle = join(temp, "files.cjs");
-    await build({ entryPoints: ["src/client/features/files/HarborFiles.jsx"], outfile: bundle, bundle: true, platform: "node", format: "cjs", external: ["react"], logLevel: "silent" });
-    const { HarborFiles } = createRequire(import.meta.url)(bundle);
+    await build({ entryPoints: ["src/client/features/files/SshPanelFiles.jsx"], outfile: bundle, bundle: true, platform: "node", format: "cjs", external: ["react"], logLevel: "silent" });
+    const { SshPanelFiles } = createRequire(import.meta.url)(bundle);
     const { createRoot } = await import("react-dom/client");
     const uploaded = [];
     const existingNames = ["a.txt", "b.txt", "existing-only.txt"];
@@ -196,7 +196,7 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
     };
     await act(async () => {
       root = createRoot(document.getElementById("root"));
-      root.render(React.createElement(HarborFiles, { api, connectionId: "test" }));
+      root.render(React.createElement(SshPanelFiles, { api, connectionId: "test" }));
     });
     const input = document.querySelector("input[webkitdirectory]");
     Object.defineProperty(input, "files", { value: ["a.txt", "b.txt", "new.txt"].map((name) => ({
@@ -243,7 +243,7 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
     dom.window.document.execCommand = () => { throw new Error("not implemented"); };
     await act(async () => moreButton("a.txt").click());
     await act(async () => menuItem("复制完整路径").click());
-    assert.match(document.querySelector(".hb-error").textContent, /无法复制到剪贴板，请手动复制：\/docs\/a\.txt/);
+    assert.match(document.querySelector(".sp-error").textContent, /无法复制到剪贴板，请手动复制：\/docs\/a\.txt/);
   } finally {
     if (root) await act(async () => root.unmount());
     dom.window.close();
@@ -282,8 +282,8 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
   };
   try {
     const bundle = join(temp, "files.cjs");
-    await build({ entryPoints: ["src/client/features/files/HarborFiles.jsx"], outfile: bundle, bundle: true, platform: "node", format: "cjs", external: ["react"], logLevel: "silent" });
-    const { HarborFiles } = createRequire(import.meta.url)(bundle);
+    await build({ entryPoints: ["src/client/features/files/SshPanelFiles.jsx"], outfile: bundle, bundle: true, platform: "node", format: "cjs", external: ["react"], logLevel: "silent" });
+    const { SshPanelFiles } = createRequire(import.meta.url)(bundle);
     const { createRoot } = await import("react-dom/client");
     const mount = async (api, props = {}) => {
       const container = document.createElement("div");
@@ -291,13 +291,13 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
       const root = createRoot(container);
       mounted = { root, container };
       await act(async () => {
-        root.render(React.createElement(HarborFiles, { api, connectionId: "test", ...props }));
+        root.render(React.createElement(SshPanelFiles, { api, connectionId: "test", ...props }));
       });
     };
     const listing = (paths) => ({
       sftpList: async (_id, path) => { paths.push(path); return { path, entries: [] }; }
     });
-    const crumbs = () => [...document.querySelectorAll(".hb-crumb")];
+    const crumbs = () => [...document.querySelectorAll(".sp-crumb")];
 
     // 1) the server answers: open the home, and show its absolute segments
     {

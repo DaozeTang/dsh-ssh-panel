@@ -15,7 +15,7 @@ import {
   CASE_INSENSITIVE_LOCAL_FS,
   SFTP_DIR_SMALL_CONCURRENCY
 } from "../../../src/host/files/sftp-dir.js";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -179,7 +179,7 @@ function split(path) {
 }
 
 function makeService(fakeSftp) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.activeConnectionId = null;
   service.connections = new Map([["c1", { id: "c1", sftp: fakeSftp, client: null }]]);
   return service;

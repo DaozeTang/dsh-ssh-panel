@@ -12,7 +12,7 @@ import { build } from "esbuild";
 import { JSDOM } from "jsdom";
 import { ensureStyleTag } from "../../../src/client/ui/style-tag.js";
 
-const MAIN_ID = "dsh-harbor-styles";
+const MAIN_ID = "dsh-ssh-panel-styles";
 const stylesById = (doc, id) => Array.from(doc.querySelectorAll("style")).filter((tag) => tag.id === id);
 const page = () => new JSDOM("<!doctype html><html><head></head><body></body></html>").window.document;
 
@@ -44,7 +44,7 @@ assert.equal(direct.getElementById("x").textContent, "a{color:green}");
 
 // ── the shipping installers ──────────────────────────────────────────────
 
-const dir = mkdtempSync(join(tmpdir(), "harbor-styles-"));
+const dir = mkdtempSync(join(tmpdir(), "ssh-panel-styles-"));
 try {
   const bundle = join(dir, "styles.cjs");
   await build({
@@ -62,16 +62,16 @@ try {
   const tag = installStyles(doc);
   assert.equal(tag.id, MAIN_ID);
   assert.equal(stylesById(doc, MAIN_ID).length, 1);
-  assert.match(tag.textContent, /\.hb-server__tab\s*\{/, "the installed sheet carries the chip layout");
-  assert.match(tag.textContent, /\.hb-sidebar-body\s*\{/, "the installed sheet carries the host-chrome scope");
+  assert.match(tag.textContent, /\.sp-server__tab\s*\{/, "the installed sheet carries the chip layout");
+  assert.match(tag.textContent, /\.sp-sidebar-body\s*\{/, "the installed sheet carries the host-chrome scope");
 
   // A plugin reload replaces the module but not the DOM. The old build's
   // sheet must not survive the second apply().
-  tag.textContent = ".hb-server__tab{display:block}";
+  tag.textContent = ".sp-server__tab{display:block}";
   const again = installStyles(doc);
   assert.equal(again, tag, "re-apply updates the mounted tag instead of stacking a second one");
-  assert.match(again.textContent, /\.hb-server__tab\s*\{[^}]*display:\s*inline-flex/, "the flex rule is back");
-  assert.match(again.textContent, /\.hb-server__label\s*\{[^}]*text-overflow:\s*ellipsis/, "the truncation rule is back");
+  assert.match(again.textContent, /\.sp-server__tab\s*\{[^}]*display:\s*inline-flex/, "the flex rule is back");
+  assert.match(again.textContent, /\.sp-server__label\s*\{[^}]*text-overflow:\s*ellipsis/, "the truncation rule is back");
   assert.equal(stylesById(doc, MAIN_ID).length, 1);
 
   const lost = page();
@@ -82,11 +82,11 @@ try {
 
   const surface = page();
   const surfaceTag = installSurfaceStyles("files", "a{color:red}", surface);
-  assert.equal(surfaceTag.id, "dsh-harbor-files");
+  assert.equal(surfaceTag.id, "dsh-ssh-panel-files");
   const updated = installSurfaceStyles("files", "a{color:blue}", surface);
   assert.equal(updated, surfaceTag, "a surface sheet updates in place too");
   assert.equal(updated.textContent, "a{color:blue}");
-  assert.equal(stylesById(surface, "dsh-harbor-files").length, 1);
+  assert.equal(stylesById(surface, "dsh-ssh-panel-files").length, 1);
   assert.equal(installSurfaceStyles("files", undefined, surface), null, "a missing surface sheet is ignored");
 } finally {
   rmSync(dir, { recursive: true, force: true });

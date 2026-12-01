@@ -23,7 +23,7 @@ export const CATEGORY_UNRESOLVED_PROGRAM = "命令的实际程序名无法静态
 
 /**
  * Machine-readable category keys. They key the operator's custom-tier allow
- * set (persisted in harbor_settings); the display strings above remain the
+ * set (persisted in ssh_panel_settings); the display strings above remain the
  * i18n surface and never travel through storage. A released category stops
  * matching its own patterns but scanning continues, so a line that also hits
  * an unreleased category stays blocked.

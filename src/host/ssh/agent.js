@@ -1,5 +1,5 @@
 /**
- * SSH agent forwarding wiring for dsh-harbor.
+ * SSH agent forwarding wiring for dsh-ssh-panel.
  *
  * Opt-in per resource (`agentForward: true`): the connection hands the
  * LOCAL ssh-agent to the remote host, so a terminal opened on it (a jump

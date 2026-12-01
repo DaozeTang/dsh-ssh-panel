@@ -260,7 +260,7 @@ export function ConnectDialog({ api, credentials, sessionId, open, onClose, onCo
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={busy}>{t("取消")}</Button>
-          <span className="hb-spacer" />
+          <span className="sp-spacer" />
           {pickedProfileId === "" && (
             <Button variant="secondary" onClick={saveAndConnect} disabled={busy || form.host.trim() === ""} title={t("保存为 SSH 资源并连接（认证信息存入本机 DSH 凭据库）")}>
               {t("保存并连接")}
@@ -272,11 +272,11 @@ export function ConnectDialog({ api, credentials, sessionId, open, onClose, onCo
         </>
       }
     >
-      <div className="hb-stack">
+      <div className="sp-stack">
         <Field label={t("已保存的服务器")}>
-          <div className="hb-inline">
+          <div className="sp-inline">
             <Button ref={pickerRef} variant="secondary" icon="server" trailingIcon="chevron-down-outline" onClick={() => setPickerOpen((value) => !value)} style={{ flex: 1, justifyContent: "flex-start" }}>
-              <span className="hb-truncate">
+              <span className="sp-truncate">
                 {pickedProfile
                   ? `${pickedProfile.name || pickedProfile.host} — ${pickedProfile.username}@${pickedProfile.host}:${pickedProfile.port}`
  : t("临时连接（不保存）")}
@@ -318,7 +318,7 @@ export function ConnectDialog({ api, credentials, sessionId, open, onClose, onCo
           />
  ) : (
           <>
-            <div className="hb-grid hb-grid--2">
+            <div className="sp-grid sp-grid--2">
               <Field label={t("名称（保存时必填）")}>
                 <TextInput value={form.name} onChange={set("name")} placeholder="prod-web-01" />
               </Field>
@@ -361,9 +361,9 @@ export function ConnectDialog({ api, credentials, sessionId, open, onClose, onCo
  ) : (
               <>
                 <Field label={t("私钥内容（PEM / OpenSSH）")}>
-                  <TextArea value={form.privateKey} onChange={set("privateKey")} rows={4} className="hb-input--mono" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" />
+                  <TextArea value={form.privateKey} onChange={set("privateKey")} rows={4} className="sp-input--mono" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" />
                 </Field>
-                <div className="hb-inline">
+                <div className="sp-inline">
                   {/* No accept filter: a private key may have no extension at
                       all (e.g. "1"), and extension filters hide such files. */}
                   <input
@@ -373,7 +373,7 @@ export function ConnectDialog({ api, credentials, sessionId, open, onClose, onCo
                     style={{ display: "none" }}
                   />
                   <Button variant="secondary" icon="upload-outline" size="sm" onClick={() => keyFileRef.current?.click()}>{t("导入 PEM / 私钥文件")}</Button>
-                  <span className="hb-quiet hb-truncate">{keyFileName !== null ? t(`已导入：${keyFileName}`) : t("不会保存到本机")}</span>
+                  <span className="sp-quiet sp-truncate">{keyFileName !== null ? t(`已导入：${keyFileName}`) : t("不会保存到本机")}</span>
                 </div>
                 <Field label={t("私钥口令（可选）")}>
                   <TextInput type="password" value={form.passphrase} onChange={set("passphrase")} autoComplete="off" />
@@ -383,17 +383,17 @@ export function ConnectDialog({ api, credentials, sessionId, open, onClose, onCo
           </>
  )}
 
-        <details className="hb-stack hb-stack--tight" open={proxyJumps.length > 0}>
-          <summary className="hb-inline" style={{ cursor: "pointer", fontSize: 12, color: "var(--hb-text-secondary)" }}>
+        <details className="sp-stack sp-stack--tight" open={proxyJumps.length > 0}>
+          <summary className="sp-inline" style={{ cursor: "pointer", fontSize: 12, color: "var(--sp-text-secondary)" }}>
             <Icon name="branch-outline" size={14} />
             {t("跳板机（ProxyJump）")}
             {proxyJumps.length > 0 && <Badge>{proxyJumps.length}</Badge>}
-            {pickedProfileId !== "" && <span className="hb-quiet">{t("留空沿用已保存配置")}</span>}
+            {pickedProfileId !== "" && <span className="sp-quiet">{t("留空沿用已保存配置")}</span>}
           </summary>
-          <div className="hb-stack hb-stack--tight" style={{ paddingTop: 8 }}>
+          <div className="sp-stack sp-stack--tight" style={{ paddingTop: 8 }}>
             {proxyJumps.map((hop, index) => (
-              <div key={index} className="hb-inline">
-                <span className="hb-quiet hb-numeric" style={{ width: 18 }}>{index + 1}</span>
+              <div key={index} className="sp-inline">
+                <span className="sp-quiet sp-numeric" style={{ width: 18 }}>{index + 1}</span>
                 <Select
                   value={hop.profileId}
                   onChange={(event) => updateHop(index, event.target.value)}
@@ -413,7 +413,7 @@ export function ConnectDialog({ api, credentials, sessionId, open, onClose, onCo
           </div>
         </details>
 
-        {status !== null && <div className="hb-notice" role="status"><Icon name="loading-outline" size={14} />{status}</div>}
+        {status !== null && <div className="sp-notice" role="status"><Icon name="loading-outline" size={14} />{status}</div>}
         {error !== null && <ErrorNote>{error}</ErrorNote>}
       </div>
     </Dialog>

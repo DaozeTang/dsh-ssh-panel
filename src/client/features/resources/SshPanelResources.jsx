@@ -39,7 +39,7 @@ import { useResourceActions } from "./use-resource-actions.js";
 // duplicates by installSurfaceStyles.
 installSurfaceStyles("settings", SETTINGS_CSS);
 
-export function HarborResources({ api, credentials, pluginManager, openPluginManager }) {
+export function SshPanelResources({ api, credentials, pluginManager, openPluginManager }) {
   // Repaint on language change: every t() call below re-evaluates per render.
   useLanguage();
   const [profiles, setProfiles] = useState([]);
@@ -177,8 +177,8 @@ export function HarborResources({ api, credentials, pluginManager, openPluginMan
   });
 
   return (
-    <div className="hb hb-page hb-settings">
-      <p className="hb-page__desc">{t("保存的服务器、共享凭据、已知主机与 AI 策略都在这里配置。")}</p>
+    <div className="hb sp-page sp-settings">
+      <p className="sp-page__desc">{t("保存的服务器、共享凭据、已知主机与 AI 策略都在这里配置。")}</p>
 
       {error !== null && <ErrorNote>{error}</ErrorNote>}
 

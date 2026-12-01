@@ -3,7 +3,7 @@
  *
  * The host's terminal registry (`ctx.terminals`) owns identity, authorization
  * and cleanup; this adapter owns the SSH mechanics behind one registry
- * session. A registry session is the SAME PTY the Harbor panel shows — the
+ * session. A registry session is the SAME PTY the SSH panel panel shows — the
  * panel keeps its own stream/resize RPC because the registry contract has no
  * resize — so `terminal_send` types into the shell the person is watching, and
  * the person's first keystroke takes the terminal over exactly as it does for
@@ -13,15 +13,15 @@
  * isolates `terminals`; this module is mounted there by the companion row in
  * cordis.patch.yml and reaches the root service through `service-hub.js`.
  */
-import { harborHub, currentHarborService } from "../runtime/service-hub.js";
+import { sshPanelHub, currentSshPanelService } from "../runtime/service-hub.js";
 import { endsWithPrompt, promptFromTerminalData, tailUtf8 } from "../service/text.js";
 import { toReadableText } from "../../shared/terminal-text.js";
 
 /** Registry type models pass to terminal_open. */
-export const HARBOR_SSH_BACKEND_TYPE = "harbor-ssh";
+export const SSH_PANEL_BACKEND_TYPE = "ssh-panel";
 
 /** Refusal shared with the official local-terminal backend. */
-export const SUBAGENT_REFUSAL = "Subagents cannot open Harbor SSH terminals because the conversation's terminal is owned by its main agent; use ssh_exec for a one-shot command instead.";
+export const SUBAGENT_REFUSAL = "Subagents cannot open SSH panel terminals because the conversation's terminal is owned by its main agent; use ssh_exec for a one-shot command instead.";
 
 /** Refusal after the person typed into the terminal. */
 export const TAKEN_OVER = "The user has taken over this SSH terminal; read it with terminal_read or open a new terminal.";
@@ -64,7 +64,7 @@ function pageLines(lines, request) {
   };
 }
 
-/** One registry session backed by a Harbor SSH PTY. */
+/** One registry session backed by a SSH panel SSH PTY. */
 export class SshTerminalSession {
   /**
    * @param {object} options - root service, live PTY record, registry identity.
@@ -77,7 +77,7 @@ export class SshTerminalSession {
     this.connectionId = connectionId;
     this.ownerSessionId = ownerSessionId;
     this.name = name;
-    this.type = HARBOR_SSH_BACKEND_TYPE;
+    this.type = SSH_PANEL_BACKEND_TYPE;
     this.motd = motd ?? "";
     this.takenOver = false;
     this.detached = false;
@@ -314,12 +314,12 @@ export class SshTerminalSession {
   }
 }
 
-/** Registry backend that maps `harbor-ssh` sessions onto Harbor PTYs. */
-export class HarborSshBackend {
+/** Registry backend that maps `ssh-panel` sessions onto SSH panel PTYs. */
+export class SshPanelBackend {
   /** @param {object} hub - shared service hand-off. */
-  constructor(hub = harborHub()) {
+  constructor(hub = sshPanelHub()) {
     this.hub = hub;
-    this.type = HARBOR_SSH_BACKEND_TYPE;
+    this.type = SSH_PANEL_BACKEND_TYPE;
     // owner session id -> queue tail. Spawn both opens and publishes the
     // registry binding, so two concurrent terminal_open calls used to race:
     // both passed liveAgentTerminal(), then both adopted the same PTY and
@@ -335,9 +335,9 @@ export class HarborSshBackend {
    */
   async spawn(spec) {
     if (spec.owner?.session?.header?.origin === "subagent") throw new Error(SUBAGENT_REFUSAL);
-    const service = this.hub.service ?? currentHarborService();
+    const service = this.hub.service ?? currentSshPanelService();
     if (service === null || service === undefined) {
-      throw new Error("Harbor's SSH service is still loading; retry in a moment");
+      throw new Error("The SSH panel is still loading its SSH service; retry in a moment");
     }
     const ownerKey = service.terminalOwner(spec.owner) ?? "anonymous";
     const previous = this.spawnLocks.get(ownerKey) ?? Promise.resolve();

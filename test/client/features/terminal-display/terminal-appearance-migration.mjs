@@ -304,7 +304,7 @@ test("exportScheme：格式标识、版本 2、往返一致", () => {
   };
   const json = exportScheme(settings, "dark");
   const parsed = JSON.parse(json);
-  assert.equal(parsed.format, "dsh-harbor.color-scheme");
+  assert.equal(parsed.format, "dsh-ssh-panel.color-scheme");
   assert.equal(parsed.version, 2);
   assert.equal(parsed.theme, "dark");
   assert.equal(parsed.background, "#101010");
@@ -317,7 +317,7 @@ test("exportScheme：格式标识、版本 2、往返一致", () => {
   assert.equal(r1.text, "(?<![\\p{L}\\p{N}_])(?:myapp)(?![\\p{L}\\p{N}_])");
   assert.equal(r1.mode, "regex");
   // 旧版本/缺字段的导出形状不爆炸
-  assert.equal(normalizeScheme({ format: "dsh-harbor.color-scheme", version: 1 }), undefined);
+  assert.equal(normalizeScheme({ format: "dsh-ssh-panel.color-scheme", version: 1 }), undefined);
 });
 
 test("backup import validates all entries and preserves theme and background", () => {

@@ -32,9 +32,9 @@ export function RenameDialog({ open, cwd, selected, busy, name, onNameChange, on
         </Fragment>
       }
     >
-      <Field label={t("名称")} htmlFor="harbor-files-rename">
+      <Field label={t("名称")} htmlFor="ssh-panel-files-rename">
         <TextInput
-          id="harbor-files-rename"
+          id="ssh-panel-files-rename"
           data-modal-autofocus=""
           value={name}
           onChange={(event) => onNameChange(event.target.value)}

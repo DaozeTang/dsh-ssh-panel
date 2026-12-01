@@ -19,9 +19,9 @@
 import { shellQuote } from "../../shared/shell-quote.js";
 
 /** First line of the probe output; exact match so an echoed command cannot fake it. */
-export const IDENTITY_MARKER = "__DSH_HARBOR_ID_V1__";
+export const IDENTITY_MARKER = "__DSH_SSH_PANEL_ID_V1__";
 /** Last line: without it the run was truncated (a device that does not speak sh). */
-export const IDENTITY_END = "__DSH_HARBOR_ID_END__";
+export const IDENTITY_END = "__DSH_SSH_PANEL_ID_END__";
 
 /** Group lists longer than this carry no usable signal and only cost context. */
 const MAX_GROUPS = 16;

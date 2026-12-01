@@ -6,7 +6,7 @@
  * a throw anywhere later (dictionary registration, slots, sidebar wiring) lost
  * the disposer list: the locale dictionaries stayed registered and every
  * retry died on
- *   `locale namespace "harbor" already has locale "zh"`
+ *   `locale namespace "ssh-panel" already has locale "zh"`
  * — burying the original error until a full page reload.
  *
  * The contract under test is plugin-side, so the retry is exercised by
@@ -31,12 +31,12 @@ const stubSurfaceComponents = {
     // Every surface component is stubbed: this test exercises apply()'s
     // registration bookkeeping, and the real surfaces pull in xterm, the
     // design-system kit and react-dom for no benefit here.
-    build.onResolve({ filter: /(HarborSidebarBody|HarborResources|HarborHeaderAction)\.jsx$/ }, (args) => ({
+    build.onResolve({ filter: /(SshPanelSidebarBody|SshPanelResources|SshPanelHeaderAction)\.jsx$/ }, (args) => ({
       path: args.path,
       namespace: "surface-stub"
     }));
     build.onLoad({ filter: /\.jsx$/, namespace: "surface-stub" }, (args) => {
-      // The specifier may be "../features/resources/HarborResources.jsx"; only
+      // The specifier may be "../features/resources/SshPanelResources.jsx"; only
       // the basename is a legal export identifier.
       const name = basename(args.path).replace(/\.jsx$/, "");
       return { contents: `export const ${name} = function ${name}() { return null; }`, loader: "jsx" };
@@ -123,7 +123,7 @@ try {
     };
   }
 
-  const dictionaryCount = (locale) => locale.dicts.get("harbor")?.size ?? 0;
+  const dictionaryCount = (locale) => locale.dicts.get("ssh-panel")?.size ?? 0;
 
   // ── Scenario A: a transient mid-apply failure must not poison the retry ──
   {
@@ -153,7 +153,7 @@ try {
     // Host retry: apply() again on the same faces, no teardown in between.
     failing = false;
     const teardown = await entry.apply(ctx);
-    assert.deepEqual([...locale.dicts.get("harbor")?.keys() ?? []], ["zh", "en"],
+    assert.deepEqual([...locale.dicts.get("ssh-panel")?.keys() ?? []], ["zh", "en"],
       "after recovery the dictionaries are registered exactly once, in both languages");
     assert.deepEqual(slots.injections, ["settings.section.icon", "settings.section"],
       "the settings section is registered again after recovery");

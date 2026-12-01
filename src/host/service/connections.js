@@ -707,7 +707,7 @@ export const withConnections = (Base) => class extends Base {
    */
   log(message) {
     try { this.ctx?.logger?.warn?.(message); } catch {}
-    try { console.warn("[dsh-harbor]", message); } catch {}
+    try { console.warn("[dsh-ssh-panel]", message); } catch {}
   }
 
   /** Wire transport-loss handlers to the record's current client. */
@@ -856,7 +856,7 @@ export const withConnections = (Base) => class extends Base {
         for (const hop of record.hops ?? []) { try { hop.end(); } catch {} }
         record.hops = [];
         for (const waiter of record.reconnectWaiters.splice(0)) { try { waiter(false); } catch {} }
-        try { console.warn("[dsh-harbor] Automatic reconnect stopped after an unexpected error:", error); } catch {}
+        try { console.warn("[dsh-ssh-panel] Automatic reconnect stopped after an unexpected error:", error); } catch {}
       }
     }, delay);
   }

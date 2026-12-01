@@ -16,13 +16,13 @@
  *   vanished tab record from a remount.
  */
 import * as React from "react";
-import { HarborPanel } from "./HarborPanel.jsx";
+import { SshPanel } from "./SshPanel.jsx";
 
-export function HarborSidebarBody({ api, credentials, sessionId, useTabInfo }) {
+export function SshPanelSidebarBody({ api, credentials, sessionId, useTabInfo }) {
   const tab = useTabInfo === undefined ? undefined : useTabInfo();
   return (
-    <div className="hb-sidebar-body" data-dsh-harbor-sidebar-body="true">
-      <HarborPanel
+    <div className="sp-sidebar-body" data-dsh-ssh-panel-sidebar-body="true">
+      <SshPanel
         api={api}
         credentials={credentials}
         sessionId={sessionId}

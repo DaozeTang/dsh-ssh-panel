@@ -2,8 +2,8 @@ import { COLORS } from "./rules.js";
 import { normalizeCustomRules } from "./custom-rules.js";
 import { normalizeScheme, getScheme, defaultScheme, parseSchemeBackup } from "./scheme.js";
 
-const KEY = "dsh-harbor.terminal-display.v1";
-const LEGACY_KEY = "dsh-harbor.private-output-highlight.enabled";
+const KEY = "dsh-ssh-panel.terminal-display.v1";
+const LEGACY_KEY = "dsh-ssh-panel.private-output-highlight.enabled";
 const DEFAULTS = Object.freeze({ highlightEnabled: false, theme: "system" });
 function parse(value) {
   try {

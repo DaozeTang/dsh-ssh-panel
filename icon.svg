@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" role="img" aria-label="Harbor">
-  <!-- Harbor mark: a terminal pane sitting on a quay. The prompt chevron and
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" role="img" aria-label="SSH 面板">
+  <!-- SSH panel mark: a terminal pane sitting on a quay. The prompt chevron and
        the underscore are drawn on the same 1.6px stroke grid the host uses for
        its own icons; the quay is a single solid rule, which is what keeps the
        mark readable at 16px where three strokes would blur into one. -->

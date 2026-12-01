@@ -1,5 +1,5 @@
 /**
- * Local SSH test server for the Harbor test suite.
+ * Local SSH test server for the SSH panel test suite.
  *
  * Spins up a password-authenticated ssh2 Server on 127.0.0.1 so the plugin can
  * be exercised against a real SSH transport without a remote host. Run several

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import net from "node:net";
 import { PassThrough } from "node:stream";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { cancelProfileConnectResultSchema } from "../../../src/rpc/schemas.js";
 
 // ── 1. cancelProfileConnect returns the same envelope as every other method ──
@@ -26,7 +26,7 @@ assert.equal(
 
 // ── 2. exited terminals are bounded and tombstoned ──────────────────────────
 {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.sessions = new Map();
   service.exitedSessions = new Map();
   service.connections = new Map();
@@ -51,7 +51,7 @@ assert.equal(
 
 // ── 3. remote forwards listen on the endpoint the caller names ──────────────
 {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.connections = new Map();
   const calls = { forwardIn: [], unforwardIn: [] };
   const client = new net.Socket();
@@ -112,7 +112,7 @@ assert.equal(
 
 // ── 4. stopping a local tunnel does not wait for its clients to disconnect ──
 {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.connections = new Map();
   const client = {
     forwardOut(_addr, _port, _host, _targetPort, cb) { cb(null, new PassThrough()); }
@@ -142,4 +142,4 @@ assert.equal(
   }
 }
 
-console.log("harbor 0.2.0 regressions: cancel envelope, exited-session cap, remote forward endpoint, stop with live clients: passed");
+console.log("ssh-panel 0.2.0 regressions: cancel envelope, exited-session cap, remote forward endpoint, stop with live clients: passed");

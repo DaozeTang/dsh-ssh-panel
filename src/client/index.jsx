@@ -18,12 +18,12 @@
  * retry into a misleading duplicate-registration error that buries the cause.
  */
 import * as React from "react";
-import { createHarborApi } from "./core/api.js";
-import { HarborSidebarBody } from "./shell/HarborSidebarBody.jsx";
-import { HarborResources } from "./features/resources/HarborResources.jsx";
-import { HarborHeaderAction } from "./shell/HarborHeaderAction.jsx";
+import { createSshPanelApi } from "./core/api.js";
+import { SshPanelSidebarBody } from "./shell/SshPanelSidebarBody.jsx";
+import { SshPanelResources } from "./features/resources/SshPanelResources.jsx";
+import { SshPanelHeaderAction } from "./shell/SshPanelHeaderAction.jsx";
 import { AgentRevealWatcher } from "./shell/AgentRevealWatcher.jsx";
-import { harborUiSetSurfaceOpener } from "./state/store.js";
+import { sshPanelUiSetSurfaceOpener } from "./state/store.js";
 import { activateSidebarWhenAvailable } from "./shell/sidebar-lifecycle.js";
 import { readHostLanguage, setLanguage } from "./core/locale.js";
 import { registerSettingsNavIcon } from "./shell/settings-nav-icon.js";
@@ -32,11 +32,11 @@ import { Icon } from "./ui/kit.jsx";
 import TYPERT_REMOTE from "../rpc/remote.js";
 
 /** Namespace for host-provided locale entries owned by this plugin. */
-const NS = "harbor";
+const NS = "ssh-panel";
 
 /** The tab kind this plugin owns in the official Sidebar, and its registry id. */
-export const HARBOR_TAB_KIND = "harbor";
-export const HARBOR_TAB_ID = "dsh-harbor";
+export const SSH_PANEL_TAB_KIND = "ssh-panel";
+export const SSH_PANEL_TAB_ID = "dsh-ssh-panel";
 
 export const inject = ["remote", "remote.credentials", "slots", "locale", "connection"];
 
@@ -66,7 +66,7 @@ export async function apply(ctx) {
 
     own(await ctx.remote.$mount(TYPERT_REMOTE));
 
-    const api = createHarborApi(ctx);
+    const api = createSshPanelApi(ctx);
 
     // Agent reveals are watched per conversation, inside the session header
     // (see applySidebarRegistrations). A plugin-root poll has no session id,
@@ -74,17 +74,17 @@ export async function apply(ctx) {
 
     own(ctx.locale.register(NS, {
       zh: {
-        settingsSectionLabel: "Harbor", // i18n-ignore: host locale entry
-        sidebarTabTitle: "Harbor", // i18n-ignore: host locale entry
-        openSidebarTab: "打开或聚焦 Harbor 标签", // i18n-ignore: host locale entry
-        guideTitle: "Harbor", // i18n-ignore: host locale entry
+        settingsSectionLabel: "SSH 面板", // i18n-ignore: host locale entry
+        sidebarTabTitle: "SSH", // i18n-ignore: host locale entry
+        openSidebarTab: "打开或聚焦 SSH 标签", // i18n-ignore: host locale entry
+        guideTitle: "SSH 面板", // i18n-ignore: host locale entry
         guideDescription: "连接服务器：看状态，用终端、远程文件、端口转发与快捷命令" // i18n-ignore: host locale entry
       },
       en: {
-        settingsSectionLabel: "Harbor",
-        sidebarTabTitle: "Harbor",
-        openSidebarTab: "Open or focus the Harbor tab",
-        guideTitle: "Harbor",
+        settingsSectionLabel: "SSH panel",
+        sidebarTabTitle: "SSH",
+        openSidebarTab: "Open or focus the SSH tab",
+        guideTitle: "SSH panel",
         guideDescription: "Connect to servers: live status, a terminal, remote files, tunnels, and snippets"
       }
     }));
@@ -96,7 +96,7 @@ export async function apply(ctx) {
     own(activateSidebarWhenAvailable(ctx, {
       registerSidebar: (sidebarCtx) => applySidebarRegistrations(sidebarCtx, { api, hostT }),
       onSidebarError: (error) => {
-        console.error("[dsh-harbor] sidebar tab registration failed; no terminal surface available:", error);
+        console.error("[dsh-ssh-panel] sidebar tab registration failed; no terminal surface available:", error);
       }
     }));
 
@@ -106,7 +106,7 @@ export async function apply(ctx) {
     own(registerSettingsNavIcon({
       slots: ctx.slots,
       component: SettingsTerminalIcon,
-      onError: (error) => console.error("[dsh-harbor] settings nav icon unavailable:", error)
+      onError: (error) => console.error("[dsh-ssh-panel] settings nav icon unavailable:", error)
     }));
 
     // Optional host services are obtained inside their own injection scopes:
@@ -126,7 +126,7 @@ export async function apply(ctx) {
       ctx.slots.register(
         {
           name: "settings.section",
-          id: "harbor-resources",
+          id: "ssh-panel-resources",
           order: 35,
           label: () => hostT("settingsSectionLabel"), // getter: the host menu re-renders it per language change
           locale: NS,
@@ -134,10 +134,10 @@ export async function apply(ctx) {
             api,
             credentials: ctx.remote?.credentials,
             pluginManager,
-            openPluginManager: typeof pluginNavigation?.openBundle === "function" ? () => pluginNavigation?.openBundle("dsh-harbor") : undefined
+            openPluginManager: typeof pluginNavigation?.openBundle === "function" ? () => pluginNavigation?.openBundle("dsh-ssh-panel") : undefined
           })
         },
-        HarborResources
+        SshPanelResources
  )
  ));
 
@@ -148,7 +148,7 @@ export async function apply(ctx) {
     try {
       await unwind();
     } catch (cleanupError) {
-      console.error("[dsh-harbor] apply failed and its cleanup failed too:", cleanupError);
+      console.error("[dsh-ssh-panel] apply failed and its cleanup failed too:", cleanupError);
     }
     throw error;
   }
@@ -167,37 +167,37 @@ function applySidebarRegistrations(ctx, { api, hostT }) {
   };
   const openTab = () => {
     try {
-      ctx.sidebarRight.openTab(HARBOR_TAB_KIND);
+      ctx.sidebarRight.openTab(SSH_PANEL_TAB_KIND);
     } catch (error) {
-      console.warn("[dsh-harbor] openTab failed:", error?.message ?? error);
+      console.warn("[dsh-ssh-panel] openTab failed:", error?.message ?? error);
     }
   };
   /**
-   * Open/focus the Harbor tab for ONE conversation. The official sidebar
+   * Open/focus the SSH panel tab for ONE conversation. The official sidebar
    * exposes openTabIn(sessionId, kind); older hosts only have the on-screen
    * openTab, which is why this falls back instead of throwing.
    */
   const openTabIn = (sessionId) => {
     try {
       if (typeof sessionId === "string" && typeof ctx.sidebarRight.openTabIn === "function") {
-        ctx.sidebarRight.openTabIn(sessionId, HARBOR_TAB_KIND);
+        ctx.sidebarRight.openTabIn(sessionId, SSH_PANEL_TAB_KIND);
       } else {
-        ctx.sidebarRight.openTab(HARBOR_TAB_KIND);
+        ctx.sidebarRight.openTab(SSH_PANEL_TAB_KIND);
       }
     } catch (error) {
-      console.warn("[dsh-harbor] openTabIn failed:", error?.message ?? error);
+      console.warn("[dsh-ssh-panel] openTabIn failed:", error?.message ?? error);
     }
   };
   try {
     // Surfaces that own no pane (the settings page) ask for the terminal
     // through the shared store; cleared on release so a disposed registration
     // cannot keep calling into a host whose Sidebar is gone.
-    harborUiSetSurfaceOpener(openTab);
-    own(() => harborUiSetSurfaceOpener(null));
+    sshPanelUiSetSurfaceOpener(openTab);
+    own(() => sshPanelUiSetSurfaceOpener(null));
 
     own(ctx.sidebarRightTabs.register({
-      id: HARBOR_TAB_ID,
-      kind: HARBOR_TAB_KIND,
+      id: SSH_PANEL_TAB_ID,
+      kind: SSH_PANEL_TAB_KIND,
       priority: "extension",
       title: () => hostT("sidebarTabTitle"),
       guide: [{
@@ -212,14 +212,14 @@ function applySidebarRegistrations(ctx, { api, hostT }) {
       ctx.slots.register(
         {
           name: "sidebar.right.pane.tab",
-          key: HARBOR_TAB_ID,
+          key: SSH_PANEL_TAB_ID,
           locale: NS,
           // Session-scoped seat: the framework hands the pane its DSH session,
           // which is the key the host uses to give this conversation its own
           // terminal on every server.
           inject: (sessionId) => ({ api, credentials: ctx.remote?.credentials, sessionId })
         },
-        HarborSidebarBody
+        SshPanelSidebarBody
  )
  ));
 
@@ -227,7 +227,7 @@ function applySidebarRegistrations(ctx, { api, hostT }) {
       ctx.slots.register(
         {
           name: "conversation.session.header.actions",
-          id: "harbor-terminal",
+          id: "ssh-panel-terminal",
           order: 90,
           locale: NS,
           inject: (sessionId) => ({
@@ -235,7 +235,7 @@ function applySidebarRegistrations(ctx, { api, hostT }) {
             isActive: () => {
               try {
                 if (!ctx.sidebarRight.isExpanded()) return false;
-                return ctx.sidebarRight.active()?.kind === HARBOR_TAB_KIND;
+                return ctx.sidebarRight.active()?.kind === SSH_PANEL_TAB_KIND;
               } catch {
                 return false;
               }
@@ -244,7 +244,7 @@ function applySidebarRegistrations(ctx, { api, hostT }) {
             hint: hostT("openSidebarTab")
           })
         },
-        HarborHeaderAction
+        SshPanelHeaderAction
  )
  ));
 
@@ -255,7 +255,7 @@ function applySidebarRegistrations(ctx, { api, hostT }) {
       ctx.slots.register(
         {
           name: "conversation.session.header.actions",
-          id: "harbor-agent-reveal",
+          id: "ssh-panel-agent-reveal",
           order: 91,
           locale: NS,
           inject: (sessionId) => ({

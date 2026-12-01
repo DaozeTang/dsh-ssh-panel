@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import { collectResourceBackup, restoreResourceBackup } from "../../../src/host/resources/backup-store.js";
 import { encryptResourceBackup, decryptResourceBackup } from "../../../src/host/resources/backup-crypto.js";
-import HarborService, { profileDomainSpec, credentialDomainSpec, knownHostDomainSpec } from "../../../src/index.js";
+import SshPanelService, { profileDomainSpec, credentialDomainSpec, knownHostDomainSpec } from "../../../src/index.js";
 import { resourceBackupExportResultSchema, resourceBackupImportResultSchema } from "../../../src/rpc/schemas.js";
 
 function table(values = []) {
@@ -24,7 +24,7 @@ const group = "11111111-1111-4111-8111-111111111111";
 const shared = "22222222-2222-4222-8222-222222222222";
 const first = "33333333-3333-4333-8333-333333333333";
 const second = "44444444-4444-4444-8444-444444444444";
-const refName = (id, sharedPrefix = "") => `DSH_HARBOR_${sharedPrefix}${id.replaceAll("-", "").toUpperCase()}_PASSWORD`;
+const refName = (id, sharedPrefix = "") => `DSH_SSH_PANEL_${sharedPrefix}${id.replaceAll("-", "").toUpperCase()}_PASSWORD`;
 
 async function source() {
   const s = service();
@@ -35,7 +35,7 @@ async function source() {
   await s.profiles.put(first, { name: "Jump", host: "host-a", port: 22, username: "ops", authKind: "password", groupId: group, credentialId: shared, proxyJump: [] });
   await s.profiles.put(second, { name: "App", host: "host-b", port: 2200, username: "root", authKind: "password", groupId: group, proxyJump: [{ profileId: first }, { host: "legacy-hop", port: 22, username: "ops", authKind: "password" }], defaultProjectPath: "/srv/app", agentForward: true });
   await s.ctx.credentials.set(credentialRef(refName(second)), "secret-own");
-  const stem = `DSH_HARBOR_${second.replaceAll("-", "").toUpperCase()}`;
+  const stem = `DSH_SSH_PANEL_${second.replaceAll("-", "").toUpperCase()}`;
   await s.ctx.credentials.set(credentialRef(`${stem}_PRIVATE_KEY`), "test-private-key");
   await s.ctx.credentials.set(credentialRef(`${stem}_PASSPHRASE`), "key-passphrase");
   await s.ctx.credentials.set(credentialRef(`${stem}_JUMP_1_PASSWORD`), "legacy-hop-password");
@@ -63,7 +63,7 @@ test("encrypted backup restores groups, credentials and jump references without 
   for (const [, item] of dest.credentials.entries()) credentialDomainSpec.tables.credentials.valueSchema.parse(item);
   for (const [, item] of dest.knownHosts.entries()) knownHostDomainSpec.tables.known_hosts.valueSchema.parse(item);
   assert.equal((await dest.ctx.credentials.resolve(credentialRef(refName(app[0])))).value, "secret-own");
-  const stem = `DSH_HARBOR_${app[0].replaceAll("-", "").toUpperCase()}`;
+  const stem = `DSH_SSH_PANEL_${app[0].replaceAll("-", "").toUpperCase()}`;
   assert.equal((await dest.ctx.credentials.resolve(credentialRef(`${stem}_PRIVATE_KEY`))).value, "test-private-key");
   assert.equal((await dest.ctx.credentials.resolve(credentialRef(`${stem}_PASSPHRASE`))).value, "key-passphrase");
   assert.equal((await dest.ctx.credentials.resolve(credentialRef(`${stem}_JUMP_1_PASSWORD`))).value, "legacy-hop-password");
@@ -114,19 +114,19 @@ test("export refuses a configured credential that cannot be read", async () => {
 
 test("operator RPC returns encrypted data and wrong password never changes storage", async () => {
   const original = await source();
-  const exported = await HarborService.prototype.resourceBackupExport.call(original, { password: "long secure passphrase" });
+  const exported = await SshPanelService.prototype.resourceBackupExport.call(original, { password: "long secure passphrase" });
   assert.equal(exported.ok, true);
   assert.equal(resourceBackupExportResultSchema.safeParse(exported).success, true);
   assert.equal(exported.value.archive.includes("secret-own"), false);
   const target = service();
-  const failed = await HarborService.prototype.resourceBackupImport.call(target, { password: "incorrect password!", archive: exported.value.archive });
+  const failed = await SshPanelService.prototype.resourceBackupImport.call(target, { password: "incorrect password!", archive: exported.value.archive });
   assert.equal(failed.ok, false);
   assert.equal(target.profiles.entries().length, 0);
-  const imported = await HarborService.prototype.resourceBackupImport.call(target, { password: "long secure passphrase", archive: exported.value.archive });
+  const imported = await SshPanelService.prototype.resourceBackupImport.call(target, { password: "long secure passphrase", archive: exported.value.archive });
   assert.equal(imported.ok, true);
   assert.equal(resourceBackupImportResultSchema.safeParse(imported).success, true);
   assert.equal(target.profiles.entries().length, 2);
-  const preview = await HarborService.prototype.resourceBackupPreview.call(target, { password: "long secure passphrase", archive: exported.value.archive });
+  const preview = await SshPanelService.prototype.resourceBackupPreview.call(target, { password: "long secure passphrase", archive: exported.value.archive });
   assert.equal(resourceBackupImportResultSchema.safeParse(preview).success, true);
   assert.deepEqual(preview.value.duplicates.sort(), ["App", "Jump"]);
   assert.equal(target.profiles.entries().length, 2, "preview does not create records");

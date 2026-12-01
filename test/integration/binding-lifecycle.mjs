@@ -9,10 +9,10 @@
  * gate. These cases pin every delete path.
  */
 import assert from "node:assert/strict";
-import HarborService from "../../src/index.js";
+import SshPanelService from "../../src/index.js";
 
 function fakeService() {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = { maxBufferBytes: 1024 * 1024 };
   service.connections = new Map();
   service.sessions = new Map();

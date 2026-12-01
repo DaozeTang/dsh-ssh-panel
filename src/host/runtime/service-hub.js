@@ -1,8 +1,8 @@
 /**
- * One process-wide hand-off between the two host entry points of Harbor.
+ * One process-wide hand-off between the two host entry points of SSH panel.
  *
- * The bundle mounts `dsh-harbor` at the profile root and mounts
- * `dsh-harbor/terminal-backend` inside the official Persistent terminals
+ * The bundle mounts `dsh-ssh-panel` at the profile root and mounts
+ * `dsh-ssh-panel/terminal-backend` inside the official Persistent terminals
  * group (the group isolates its own `terminals` registry, so a sibling row
  * can never see it). The terminal backend entry therefore cannot receive the
  * service by constructor; both entries import this module, and the root
@@ -12,10 +12,10 @@
  * the hand-off intact even if the two entries are bundled into separate
  * chunks by a future build change.
  */
-const HUB_KEY = Symbol.for("dsh-harbor.service-hub");
+const HUB_KEY = Symbol.for("dsh-ssh-panel.service-hub");
 
 /** Shared mutable hand-off state for this process. */
-export function harborHub() {
+export function sshPanelHub() {
   let hub = globalThis[HUB_KEY];
   if (hub === undefined) {
     hub = { service: null, backend: null };
@@ -25,22 +25,22 @@ export function harborHub() {
 }
 
 /** Publish the root service for the terminal-backend entry. */
-export function publishHarborService(service) {
-  harborHub().service = service;
+export function publishSshPanelService(service) {
+  sshPanelHub().service = service;
 }
 
 /** Withdraw a service only if it is still the published one. */
-export function retractHarborService(service) {
-  const hub = harborHub();
+export function retractSshPanelService(service) {
+  const hub = sshPanelHub();
   if (hub.service === service) hub.service = null;
 }
 
 /** The live root service, or null before it loads / after it unloads. */
-export function currentHarborService() {
-  return harborHub().service;
+export function currentSshPanelService() {
+  return sshPanelHub().service;
 }
 
 /** Publish the registered SSH terminal backend (null when unmounted). */
-export function publishHarborTerminalBackend(backend) {
-  harborHub().backend = backend;
+export function publishSshPanelBackend(backend) {
+  sshPanelHub().backend = backend;
 }

@@ -21,10 +21,10 @@ import { hostMethodMissing } from "../../../../src/client/features/monitor/error
 
 const pane = await readFile(new URL("../../../../src/client/features/monitor/monitor-pane.jsx", import.meta.url), "utf8");
 const css = await readFile(new URL("../../../../src/client/features/monitor/monitor.css", import.meta.url), "utf8");
-const panel = await readFile(new URL("../../../../src/client/shell/HarborPanel.jsx", import.meta.url), "utf8");
+const panel = await readFile(new URL("../../../../src/client/shell/SshPanel.jsx", import.meta.url), "utf8");
 const api = await readFile(new URL("../../../../src/client/core/api.js", import.meta.url), "utf8");
 const models = await readFile(new URL("../../../../src/host/service/settings.js", import.meta.url), "utf8");
-const harborservice = await readFile(new URL("../../../../src/host/service/harbor-service.js", import.meta.url), "utf8");
+const panelService = await readFile(new URL("../../../../src/host/service/ssh-panel-service.js", import.meta.url), "utf8");
 
 // ── the panel owns the tab ─────────────────────────────────────────────────
 {
@@ -74,8 +74,8 @@ const harborservice = await readFile(new URL("../../../../src/host/service/harbo
   assert.match(pane, /sample\?\.host\?\.home/, "and that account's home directory");
   assert.match(pane, /remoteUser \+ "@" \+ hostName/, "\"user@host\", the same wording an ssh command line uses");
   assert.match(pane, /remoteUser === null\s+\? ""\s+: \[/, "no login means no line, not a placeholder");
-  assert.match(pane, /hb-monitor__identity[\s\S]{0,600}title=\{remoteLogin\}/, "it lands in the block that already renders os/kernel/arch");
-  assert.match(pane, /<div className="hb-monitor__sub hb-truncate" title=\{remoteLogin\}>/, "and reuses the sub-line class, so the layout is untouched");
+  assert.match(pane, /sp-monitor__identity[\s\S]{0,600}title=\{remoteLogin\}/, "it lands in the block that already renders os/kernel/arch");
+  assert.match(pane, /<div className="sp-monitor__sub sp-truncate" title=\{remoteLogin\}>/, "and reuses the sub-line class, so the layout is untouched");
 }
 
 // ── copy, cadence and the host contract ────────────────────────────────────
@@ -85,14 +85,14 @@ const harborservice = await readFile(new URL("../../../../src/host/service/harbo
   assert.match(pane, /api\.systemStats\(connectionId, true\)/, "refresh bypasses the host cache");
   assert.match(api, /systemStats\(connectionId, refresh\) \{[\s\S]{0,200}this\.call\("systemStats"/, "the api wrapper exposes the sample");
   assert.match(models, /statusTools: this\.featureSettings\?\.statusTools !== false/, "the agent tool has its own switch");
-  assert.match(harborservice, /if \(groups\.statusTools\) registerStatusTools\(ctx, this\)/, "the tool is registered behind that switch");
+  assert.match(panelService, /if \(groups\.statusTools\) registerStatusTools\(ctx, this\)/, "the tool is registered behind that switch");
 }
 
 // ── the stylesheet stays inside the palette ────────────────────────────────
 {
-  assert.match(css, /^\.hb-monitor \{/m, "every rule is scoped under the pane root");
+  assert.match(css, /^\.sp-monitor \{/m, "every rule is scoped under the pane root");
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, "no hex colours: the pane follows the host theme");
-  assert.doesNotMatch(css, /var\(--(?!hb-|dsw-)/, "only host tokens and hb tokens are referenced");
+  assert.doesNotMatch(css, /var\(--(?!sp-|dsw-)/, "only host tokens and hb tokens are referenced");
 }
 
 // ── the per-core row stays inside the card ─────────────────────────────────
@@ -101,18 +101,18 @@ const harborservice = await readFile(new URL("../../../../src/host/service/harbo
 // card, and flex kept the row at that min-content width. It has to shrink.
 {
   const charts = await readFile(new URL("../../../../src/client/features/monitor/monitor-charts.jsx", import.meta.url), "utf8");
-  const row = css.match(/\.hb-cores \{[^}]*\}/)?.[0] ?? "";
-  const bar = css.match(/\.hb-core \{[^}]*\}/)?.[0] ?? "";
+  const row = css.match(/\.sp-cores \{[^}]*\}/)?.[0] ?? "";
+  const bar = css.match(/\.sp-core \{[^}]*\}/)?.[0] ?? "";
   assert.notEqual(row, "", "the per-core row has a rule of its own");
   assert.notEqual(bar, "", "each core bar has a rule of its own");
   assert.doesNotMatch(row, /gap: \d+px;/, "a flat gap cannot fit 128 cores into a sidebar card");
-  assert.match(row, /gap: min\(3px, calc\(\d+% \/ var\(--hb-core-count, \d+\)\)\)/,
+  assert.match(row, /gap: min\(3px, calc\(\d+% \/ var\(--sp-core-count, \d+\)\)\)/,
     "the gap is capped at the designed 3px and shrinks with the core count");
-  const budget = Number(row.match(/calc\((\d+)% \/ var\(--hb-core-count/)?.at(1));
+  const budget = Number(row.match(/calc\((\d+)% \/ var\(--sp-core-count/)?.at(1));
   assert.ok(budget > 0 && budget <= 40, "gaps may never take more than a third of the row, so the bars keep the rest");
   assert.match(bar, /min-width: 0;/, "a bar shrinks below 2px instead of pushing the row out of the card");
   assert.doesNotMatch(bar, /min-width: [1-9]/, "a pixel floor on the bars is what made the row wider than the card");
-  assert.match(charts, /style=\{\{ "--hb-core-count": String\(values\.length\) \}\}/,
+  assert.match(charts, /style=\{\{ "--sp-core-count": String\(values\.length\) \}\}/,
     "the row is handed its own count, which is what the shrink math divides by");
 }
 
@@ -169,9 +169,9 @@ const harborservice = await readFile(new URL("../../../../src/host/service/harbo
 
 // ── a host/client build mismatch is not a sampling failure ─────────────────
 {
-  assert.equal(hostMethodMissing({ code: "gateway/internal", message: "client api: harbor/systemStats failed: transport failure for /api/harbor/systemStats: HTTP 404" }), true,
+  assert.equal(hostMethodMissing({ code: "gateway/internal", message: "client api: ssh-panel/systemStats failed: transport failure for /api/ssh-panel/systemStats: HTTP 404" }), true,
     "the DSH transport 404 is recognized");
-  assert.equal(hostMethodMissing({ code: "not-mounted", message: "harbor Remote method \"systemStats\" is not mounted" }), true);
+  assert.equal(hostMethodMissing({ code: "not-mounted", message: "SSH panel Remote method \"systemStats\" is not mounted" }), true);
   assert.equal(hostMethodMissing({ code: "gateway/definition-unavailable", message: "its strict definition was withdrawn" }), true);
   assert.equal(hostMethodMissing({ code: "probe-backoff", message: "采样暂停，4 秒后自动重试" }), false,
     "a host backoff is a normal sampling state");

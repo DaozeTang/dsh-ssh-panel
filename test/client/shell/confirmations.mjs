@@ -32,14 +32,14 @@ assert.match(kit, /export function ConfirmHost/, "the kit exposes one mount poin
 assert.match(kit, /width="sm"/, "decisions render as a compact dialog");
 assert.match(kit, /data-modal-autofocus/, "Cancel takes focus, so Enter never confirms a deletion");
 
-for (const file of ["shell/HarborPanel.jsx", "features/resources/HarborResources.jsx"]) {
+for (const file of ["shell/SshPanel.jsx", "features/resources/SshPanelResources.jsx"]) {
   const text = await read(file);
   assert.ok(text.includes("<ConfirmHost />"), `${file} mounts the confirm host`);
 }
 
 for (const file of [
-  "features/files/HarborFiles.jsx",
-  "features/resources/HarborResources.jsx",
+  "features/files/SshPanelFiles.jsx",
+  "features/resources/SshPanelResources.jsx",
   "features/logs/logs-pane.jsx",
   "features/snippets/snippets-view.jsx",
   "features/terminal-display/ui/TerminalDisplaySettings.jsx"

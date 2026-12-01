@@ -3,14 +3,14 @@
 // hand the agent that pane" gesture has to be able to move that binding — and a
 // failed move must never silently leave the agent pointing at nothing.
 import assert from "node:assert/strict";
-import HarborService from "../../src/index.js";
+import SshPanelService from "../../src/index.js";
 
 function connection(id, overrides = {}) {
   return { id, host: "10.0.0.5", port: 22, username: "root", dead: false, closing: false, connecting: false, sessions: new Set(), ...overrides };
 }
 
 function makeService(records) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.connections = new Map(records);
   service.activeConnectionId = null;
   return service;

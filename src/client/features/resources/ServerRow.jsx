@@ -16,18 +16,18 @@ export function ServerRow({ profile, knownHost, connecting, jump, onConnect, onC
   const closeThen = (action) => () => { setMenuOpen(false); action(); };
   return (
     <Row
-      className="hb-settings-server"
-      leading={<span className="hb-avatar">{initial}</span>}
+      className="sp-settings-server"
+      leading={<span className="sp-avatar">{initial}</span>}
       title={
         <>
-          <span className="hb-truncate">{profile.name}</span>
+          <span className="sp-truncate">{profile.name}</span>
           {connected && <Badge tone="ok">{t("已连接")}</Badge>}
           {!profile.credentialConfigured && <Badge tone="warn">{t("未配置认证")}</Badge>}
         </>
       }
       meta={
         <>
-          <span className="hb-mono hb-truncate">{profile.username + "@" + profile.host + ":" + profile.port}</span>
+          <span className="sp-mono sp-truncate">{profile.username + "@" + profile.host + ":" + profile.port}</span>
           {profile.groupName !== null && profile.groupName !== undefined && <Badge>{profile.groupName}</Badge>}
           {jump.length > 0 && (
             <Badge mono title={t("跳板机（ProxyJump）")}>
@@ -36,7 +36,7 @@ export function ServerRow({ profile, knownHost, connecting, jump, onConnect, onC
             </Badge>
           )}
           {typeof profile.defaultProjectPath === "string" && profile.defaultProjectPath !== "" && (
-            <span className="hb-quiet hb-truncate">{t(`项目：${profile.defaultProjectPath}`)}</span>
+            <span className="sp-quiet sp-truncate">{t(`项目：${profile.defaultProjectPath}`)}</span>
           )}
         </>
       }

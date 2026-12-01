@@ -14,7 +14,7 @@
 import assert from "node:assert/strict";
 import { Client } from "ssh2";
 import { startTestSshd } from "../support/start-test-sshd.mjs";
-const { default: HarborService } = await import(process.env.DSH_TEST_BUILT_HOST ? "../../lib/index.js" : "../../src/index.js");
+const { default: SshPanelService } = await import(process.env.DSH_TEST_BUILT_HOST ? "../../lib/index.js" : "../../src/index.js");
 
 const { port, child, ready } = await startTestSshd();
 
@@ -27,7 +27,7 @@ try {
     client.connect({ host: "127.0.0.1", port, username: "test", password: "test123", readyTimeout: 8000 });
   });
 
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = { maxCommandOutputBytes: 64 * 1024 };
   service.agentAutoConnect = false;
   const connection = { id: "local-ssh", host: "127.0.0.1", port, username: "test", client, dead: false, closing: false, sessions: new Set() };

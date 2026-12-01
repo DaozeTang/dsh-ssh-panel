@@ -99,23 +99,23 @@ export function ResourceWorkspaces({ api, profileId, projectPath }) {
 
   return (
     <Section title={t("远程工作区")}>
-      <div className="hb-caption">{t("sftp_* 默认落在这个目录；原生 read/write/glob/grep 与本地 bash 不变")}</div>
+      <div className="sp-caption">{t("sftp_* 默认落在这个目录；原生 read/write/glob/grep 与本地 bash 不变")}</div>
 
       {error !== null && <ErrorNote>{error}</ErrorNote>}
 
       {bindings === null ? (
-        <div className="hb-quiet">{t("加载中…")}</div>
+        <div className="sp-quiet">{t("加载中…")}</div>
       ) : bindings.length === 0 ? (
-        <div className="hb-quiet">{t("还没有绑定工作区。")}</div>
+        <div className="sp-quiet">{t("还没有绑定工作区。")}</div>
       ) : (
-        <div className="hb-settings-list">
+        <div className="sp-settings-list">
           {bindings.map((binding) => (
             <Row
               key={binding.workspacePath}
-              title={<span className="hb-mono hb-truncate">{binding.remotePath}</span>}
+              title={<span className="sp-mono sp-truncate">{binding.remotePath}</span>}
               meta={
                 <>
-                  <span className="hb-truncate" title={binding.workspacePath}>{titleOf(binding.workspacePath)}</span>
+                  <span className="sp-truncate" title={binding.workspacePath}>{titleOf(binding.workspacePath)}</span>
                   {binding.autoConnect && <Badge>{t("自动连接")}</Badge>}
                   {binding.connected && <Badge tone="ok">{t("已连接")}</Badge>}
                 </>
@@ -138,14 +138,14 @@ export function ResourceWorkspaces({ api, profileId, projectPath }) {
         </div>
       )}
 
-      <div className="hb-settings-formrow">
+      <div className="sp-settings-formrow">
         <Select
           value={form.workspacePath}
           onChange={(event) => setForm({ ...form, workspacePath: event.target.value })}
           options={workspaceOptions}
           aria-label={t("选择 DSH 工作区")}
           title={t("选择 DSH 工作区")}
-          className="hb-settings-grow"
+          className="sp-settings-grow"
         />
         <TextInput
           value={form.remotePath}
@@ -153,7 +153,7 @@ export function ResourceWorkspaces({ api, profileId, projectPath }) {
           placeholder={t("远端绝对路径，例如 /srv/app")}
           aria-label={t("远端绝对路径")}
           mono
-          className="hb-settings-grow"
+          className="sp-settings-grow"
         />
         <Button
           variant="secondary"

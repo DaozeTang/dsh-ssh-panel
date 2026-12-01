@@ -63,7 +63,7 @@ const groupRecordSchema = z.object({
 // assert that the records each save path writes satisfy the schemas DSH
 // re-validates when it reopens the domain at boot.
 export const profileDomainSpec = defineDomain({
-  name: "harbor_profiles",
+  name: "ssh_panel_profiles",
   version: 1,
   tables: {
     profiles: domainTable(profileRecordSchema),
@@ -75,7 +75,7 @@ export const profileDomainSpec = defineDomain({
 // profile unit. DSH's JSON storage rejects in-place unit-version changes, and
 // users' existing server profiles must never prevent the host from booting.
 export const credentialDomainSpec = defineDomain({
-  name: "harbor_credentials",
+  name: "ssh_panel_credentials",
   version: 1,
   tables: { credentials: domainTable(credentialRecordSchema) }
 });
@@ -102,7 +102,7 @@ const knownHostRecordSchema = z.object({
 });
 
 export const knownHostDomainSpec = defineDomain({
-  name: "harbor_known_hosts",
+  name: "ssh_panel_known_hosts",
   version: 1,
   tables: {
     known_hosts: domainTable(knownHostRecordSchema)
@@ -136,7 +136,7 @@ const settingsRecordSchema = z.object({
 });
 
 export const settingsDomainSpec = defineDomain({
-  name: "harbor_settings",
+  name: "ssh_panel_settings",
   version: 1,
   tables: {
     settings: domainTable(settingsRecordSchema)
@@ -196,29 +196,29 @@ export function loadSettingsRecord(record = {}) {
 export function profileCredentialRefs(profileId) {
   const stem = profileId.replaceAll("-", "").toUpperCase();
   return {
-    password: `DSH_HARBOR_${stem}_PASSWORD`,
-    privateKey: `DSH_HARBOR_${stem}_PRIVATE_KEY`,
-    passphrase: `DSH_HARBOR_${stem}_PASSPHRASE`
+    password: `DSH_SSH_PANEL_${stem}_PASSWORD`,
+    privateKey: `DSH_SSH_PANEL_${stem}_PRIVATE_KEY`,
+    passphrase: `DSH_SSH_PANEL_${stem}_PASSPHRASE`
   };
 }
 
 export function sharedCredentialRefs(credentialId) {
   const stem = credentialId.replaceAll("-", "").toUpperCase();
   return {
-    password: `DSH_HARBOR_SHARED_${stem}_PASSWORD`,
-    privateKey: `DSH_HARBOR_SHARED_${stem}_PRIVATE_KEY`,
-    passphrase: `DSH_HARBOR_SHARED_${stem}_PASSPHRASE`
+    password: `DSH_SSH_PANEL_SHARED_${stem}_PASSWORD`,
+    privateKey: `DSH_SSH_PANEL_SHARED_${stem}_PRIVATE_KEY`,
+    passphrase: `DSH_SSH_PANEL_SHARED_${stem}_PASSPHRASE`
   };
 }
 
 export function profileJumpPasswordRef(profileId, index) {
-  return `DSH_HARBOR_${profileId.replaceAll("-", "").toUpperCase()}_JUMP_${index}_PASSWORD`;
+  return `DSH_SSH_PANEL_${profileId.replaceAll("-", "").toUpperCase()}_JUMP_${index}_PASSWORD`;
 }
 
 export function profileJumpPrivateKeyRef(profileId, index) {
-  return `DSH_HARBOR_${profileId.replaceAll("-", "").toUpperCase()}_JUMP_${index}_PRIVATE_KEY`;
+  return `DSH_SSH_PANEL_${profileId.replaceAll("-", "").toUpperCase()}_JUMP_${index}_PRIVATE_KEY`;
 }
 
 export function profileJumpPassphraseRef(profileId, index) {
-  return `DSH_HARBOR_${profileId.replaceAll("-", "").toUpperCase()}_JUMP_${index}_PASSPHRASE`;
+  return `DSH_SSH_PANEL_${profileId.replaceAll("-", "").toUpperCase()}_JUMP_${index}_PASSPHRASE`;
 }

@@ -8,7 +8,7 @@ import { readFile, readdir } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(`../../../../${path}`, import.meta.url), "utf8");
 
-const panel = await read("src/client/shell/HarborPanel.jsx");
+const panel = await read("src/client/shell/SshPanel.jsx");
 // The editor moved into its own component, so read the feature directory in a
 // fixed sorted order and assert over the concatenation.
 const resourcesDir = new URL("../../../../src/client/features/resources/", import.meta.url);

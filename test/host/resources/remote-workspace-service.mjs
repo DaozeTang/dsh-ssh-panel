@@ -4,7 +4,7 @@
  * service instance the way test/agent-connect.mjs does.
  */
 import assert from "node:assert/strict";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { RemoteWorkspaceStore, REMOTE_WORKSPACE_OFFLINE, REMOTE_WORKSPACE_OUTSIDE } from "../../../src/host/resources/remote-workspace.js";
 import { remoteWorkspaceListResultSchema, remoteWorkspaceSaveResultSchema } from "../../../src/rpc/schemas.js";
 
@@ -26,7 +26,7 @@ function connection(id, profileId, overrides = {}) {
 }
 
 function makeService({ agentAutoConnect = true, connections = [] } = {}) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.connections = new Map(connections);
   service.activeConnectionId = null;
   service.sessions = new Map([["s1", { exited: null, stream: {} }]]);

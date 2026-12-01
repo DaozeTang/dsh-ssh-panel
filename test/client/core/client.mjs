@@ -1,6 +1,6 @@
 /**
  * Client-side data-path regression tests. These run in Node against the real
- * client modules (no DOM needed): the HarborApi base64 byte codec that carries
+ * client modules (no DOM needed): the SshPanelApi base64 byte codec that carries
  * SFTP file contents, and the PEM private-key pre-flight validator.
  */
 import assert from "node:assert/strict";
@@ -9,13 +9,13 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HarborApi } from "../../../src/client/core/api.js";
+import { SshPanelApi } from "../../../src/client/core/api.js";
 import { privateKeyProblem, isEncryptedPrivateKey } from "../../../src/client/features/connect/pemkey.js";
 
-// ── HarborApi: shared-credential RPC wrappers stay available to settings UI ───
+// ── SshPanelApi: shared-credential RPC wrappers stay available to settings UI ───
 {
   const calls = [];
-  const api = new HarborApi(() => ({
+  const api = new SshPanelApi(() => ({
     credentialList: async (arg) => { calls.push(["list", arg]); return { ok: true, value: { ok: true, value: { credentials: [] } } }; },
     credentialSave: async (arg) => { calls.push(["save", arg]); return { ok: true, value: { ok: true, value: { credential: {}, credentialRefs: {} } } }; },
     credentialDelete: async (arg) => { calls.push(["delete", arg]); return { ok: true, value: { ok: true, value: { deleted: true } } }; }
@@ -26,10 +26,10 @@ import { privateKeyProblem, isEncryptedPrivateKey } from "../../../src/client/fe
   assert.deepEqual(calls, [["list", {}], ["save", { name: "shared key", authKind: "key" }], ["delete", { credentialId: "00000000-0000-4000-8000-000000000001" }]]);
 }
 
-// ── HarborApi: a pane click takes the plain connection id the panel holds ────
+// ── SshPanelApi: a pane click takes the plain connection id the panel holds ────
 {
   const calls = [];
-  const api = new HarborApi(() => ({
+  const api = new SshPanelApi(() => ({
     selectConnection: async (arg) => { calls.push(arg); return { ok: true, value: { ok: true, value: { activeConnectionId: "b" } } }; }
   }));
   const result = await api.selectConnection("b");
@@ -37,10 +37,10 @@ import { privateKeyProblem, isEncryptedPrivateKey } from "../../../src/client/fe
   assert.equal(result.activeConnectionId, "b", "both envelopes are unwrapped for the caller");
 }
 
-// ── HarborApi: file contents must survive as raw bytes, not UTF-8 text ──
+// ── SshPanelApi: file contents must survive as raw bytes, not UTF-8 text ──
 {
   const captured = [];
-  const api = new HarborApi(() => ({
+  const api = new SshPanelApi(() => ({
     sftpWriteFile: async (rpc) => {
       captured.push(rpc.data);
       return { ok: true, value: { ok: true, value: null } };
@@ -59,7 +59,7 @@ import { privateKeyProblem, isEncryptedPrivateKey } from "../../../src/client/fe
   // The old bug: bytes that are invalid UTF-8 got mangled through TextDecoder.
   const binary = Uint8Array.from({ length: 256 }, (_, i) => i);
   const decoded = await (async () => {
-    const stub = new HarborApi(() => ({
+    const stub = new SshPanelApi(() => ({
       sftpReadFile: async () => ({ ok: true, value: { ok: true, value: { data: Buffer.from(binary).toString("base64"), bytes: 256, truncated: false } } })
     }));
     return stub.sftpReadFile("c1", "/tmp/x.bin");
@@ -67,11 +67,11 @@ import { privateKeyProblem, isEncryptedPrivateKey } from "../../../src/client/fe
   assert.ok(Buffer.from(decoded.data).equals(Buffer.from(binary)), "all 256 byte values round-trip through the codec untouched");
 }
 
-// ── HarborApi: SCP uses exactly the same binary codec as SFTP ──────────────────
+// ── SshPanelApi: SCP uses exactly the same binary codec as SFTP ──────────────────
 {
   const captured = [];
   const payload = randomBytes(4099);
-  const api = new HarborApi(() => ({
+  const api = new SshPanelApi(() => ({
     scpWriteFile: async (rpc) => {
       captured.push(rpc.data);
       return { ok: true, value: { ok: true, value: { path: rpc.path, bytes: payload.length } } };
@@ -124,7 +124,7 @@ assert.equal(privateKeyProblem(OPENSSH_KEY, ""), null, "an unencrypted key needs
   if (probe.error) {
     console.log("ssh-keygen unavailable — skipping generated-key encryption cases");
   } else {
-    const dir = mkdtempSync(join(tmpdir(), "dsh-harbor-key-"));
+    const dir = mkdtempSync(join(tmpdir(), "dsh-ssh-panel-key-"));
     try {
       execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "secret123", "-f", join(dir, "enc"), "-C", "t"], { stdio: "pipe" });
       execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", join(dir, "plain"), "-C", "t"], { stdio: "pipe" });

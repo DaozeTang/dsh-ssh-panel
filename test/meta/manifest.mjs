@@ -82,7 +82,7 @@ for (const language of ["en", "zh"]) {
 // npm needs a writable cache; the machine-wide one can be owned by another user
 // (a stale root-owned ~/.npm is common) and that must not fail a packaging
 // audit. A throwaway cache keeps the check hermetic.
-const npmCache = mkdtempSync(join(tmpdir(), "harbor-pack-"));
+const npmCache = mkdtempSync(join(tmpdir(), "ssh-panel-pack-"));
 const npmEnv = { ...process.env, npm_config_cache: npmCache };
 
 // `npm test` must not build: rebuilding here would rewrite the very artifacts
@@ -127,7 +127,8 @@ const expected = [
   "lib/typert.js",
   "locale/en.json",
   "locale/zh.json",
-  "package.json"
+  "package.json",
+  "scripts/migrate-legacy-data.mjs"
 ].sort();
 
 assert.deepEqual(

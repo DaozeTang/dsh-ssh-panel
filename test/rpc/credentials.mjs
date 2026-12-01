@@ -2,12 +2,12 @@
 // credentials service (the "save and connect" path), with the credentials
 // provider mocked out. No ssh2 transport, no real credential store.
 import assert from "node:assert/strict";
-import HarborService from "../../src/index.js";
+import SshPanelService from "../../src/index.js";
 import { profileSaveRequestSchema } from "../../src/rpc/schemas.js";
 import { fakeTable } from "../support/fake-table.mjs";
 
 function makeService() {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = { maxBufferBytes: 65536 };
   service.connections = new Map();
   /** credential store keyed by the (branded) credential ref value */
@@ -56,9 +56,9 @@ function makeService() {
  );
   const stem = profile.profileId.replaceAll("-", "").toUpperCase();
   assert.deepEqual(credentialRefs, {
-    password: `DSH_HARBOR_${stem}_PASSWORD`,
-    privateKey: `DSH_HARBOR_${stem}_PRIVATE_KEY`,
-    passphrase: `DSH_HARBOR_${stem}_PASSPHRASE`,
+    password: `DSH_SSH_PANEL_${stem}_PASSWORD`,
+    privateKey: `DSH_SSH_PANEL_${stem}_PRIVATE_KEY`,
+    passphrase: `DSH_SSH_PANEL_${stem}_PASSPHRASE`,
     proxyJumpPasswords: [],
     proxyJumpPrivateKeys: [],
     proxyJumpPassphrases: []

@@ -6,10 +6,10 @@ import { mkdtempSync, readFileSync, rmSync, openSync, closeSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
-import HarborService from "../../src/index.js";
+import SshPanelService from "../../src/index.js";
 import { SESSION_LOG_LIMITS, SessionLogStore } from "../../src/host/terminal/session-log.js";
 
-const dir = mkdtempSync(join(tmpdir(), "dsh-harbor-logs-"));
+const dir = mkdtempSync(join(tmpdir(), "dsh-ssh-panel-logs-"));
 const store = new SessionLogStore({ dir, limits: { maxSessionBytes: 64, maxTotalBytes: 200 } });
 
 try {
@@ -35,7 +35,7 @@ try {
 
   // ── first-byte recording: begin + append in the same tick ──────────────────
 {
-  const lazyDir = mkdtempSync(join(tmpdir(), "dsh-harbor-logs-lazy-"));
+  const lazyDir = mkdtempSync(join(tmpdir(), "dsh-ssh-panel-logs-lazy-"));
   try {
     const lazy = new SessionLogStore({ dir: lazyDir });
     assert.equal(lazy.has("s-lazy"), false);
@@ -54,7 +54,7 @@ try {
     // ── empty and over-run reads stay total (ERR_OUT_OF_RANGE regression) ──────
     // A log file exists from begin() before any flush; a flushed-but-empty file
     // and an offset past the end must both return an empty page, never throw.
-    const emptyStore = new SessionLogStore({ dir: mkdtempSync(join(tmpdir(), "dsh-harbor-logs-empty-")) });
+    const emptyStore = new SessionLogStore({ dir: mkdtempSync(join(tmpdir(), "dsh-ssh-panel-logs-empty-")) });
     try {
       await emptyStore.begin({ sessionId: "s-empty", host: "h" });
       // Force the window the bug lives in: log file exists with 0 bytes (the
@@ -156,7 +156,7 @@ try {
 // so treating the listing as history deleted the log file under a running
 // writer: the session kept going and recorded nothing for the rest of its life.
 {
-  const liveDir = mkdtempSync(join(tmpdir(), "dsh-harbor-logs-live-"));
+  const liveDir = mkdtempSync(join(tmpdir(), "dsh-ssh-panel-logs-live-"));
   try {
     const live = new SessionLogStore({ dir: liveDir, limits: { maxTotalBytes: 1 } });
     await live.begin({ sessionId: "live", host: "h", startedAt: "2020-01-01T00:00:00.000Z" });
@@ -187,9 +187,9 @@ try {
 
 // ── service layer: the RPCs over the store, plus the wiring contract ───────
 {
-  const svcDir = mkdtempSync(join(tmpdir(), "dsh-harbor-logs-svc-"));
+  const svcDir = mkdtempSync(join(tmpdir(), "dsh-ssh-panel-logs-svc-"));
   try {
-    const service = Object.create(HarborService.prototype);
+    const service = Object.create(SshPanelService.prototype);
     service.config = { sessionLogEnabled: true, sessionLogDir: svcDir };
     service.ctx = {};
 
@@ -224,7 +224,7 @@ try {
     const removedAgain = await service.sessionLogDelete({ sessionId: "live-1" });
     assert.deepEqual(removedAgain.value, { deleted: 0, remaining: 0 }, "deleting a missing log reports zero, not one");
 
-    const disabled = Object.create(HarborService.prototype);
+    const disabled = Object.create(SshPanelService.prototype);
     disabled.config = { sessionLogEnabled: false };
     disabled.ctx = {};
     assert.deepEqual(await disabled.sessionLogList(), { ok: true, value: { enabled: false, logs: [] } });
@@ -238,7 +238,7 @@ try {
 // ── wiring contract: the service and the panel expose exactly these hooks ──
 {
   const index = await readFile(new URL("../../src/index.js", import.meta.url), "utf8");
-  const panel = await readFile(new URL("../../src/client/shell/HarborPanel.jsx", import.meta.url), "utf8");
+  const panel = await readFile(new URL("../../src/client/shell/SshPanel.jsx", import.meta.url), "utf8");
   const logs = await readFile(new URL("../../src/client/features/logs/logs-pane.jsx", import.meta.url), "utf8");
   const api = await readFile(new URL("../../src/client/core/api.js", import.meta.url), "utf8");
   const tools = await readFile(new URL("../../src/host/tools/session-log.js", import.meta.url), "utf8");

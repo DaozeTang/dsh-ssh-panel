@@ -2,7 +2,7 @@
 // directory dispatch), rename, and the error-envelope codes — all against a
 // fake SFTP subsystem (callback style, mirroring ssh2's sftp object).
 import assert from "node:assert/strict";
-import HarborService from "../../src/index.js";
+import SshPanelService from "../../src/index.js";
 
 const DIR_MODE = 0o040755;
 const FILE_MODE = 0o100644;
@@ -49,7 +49,7 @@ function fakeSftp(tree) {
 }
 
 function makeService(tree) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = {};
   service.connections = new Map();
   service.activeConnectionId = "c1";

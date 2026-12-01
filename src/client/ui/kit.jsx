@@ -1,5 +1,5 @@
 /**
- * Harbor UI kit — the workbench's own primitives.
+ * SSH panel UI kit — the workbench's own primitives.
  *
  * These are deliberately small and dependency-free: a plugin shares a document
  * with DeepSeek Harness and cannot rely on the host's internal component

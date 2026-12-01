@@ -6,7 +6,7 @@ import { createDisplaySettings, getDisplaySettings, setDisplaySettings, setDispl
 import { OutputHighlightAddon } from "../../../../src/client/features/terminal-display/addon.js";
 import { COLORS, LIGHT_COLORS } from "../../../../src/client/features/terminal-display/rules.js";
 import { DARK_THEME, LIGHT_THEME, resolveDisplayTheme, terminalTheme } from "../../../../src/client/features/terminal-display/theme.js";
-const KEY = "dsh-harbor.terminal-display.v1";
+const KEY = "dsh-ssh-panel.terminal-display.v1";
 function fixture(entries = {}) {
   const values = new Map(Object.entries(entries)), listeners = new Set();
   const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) };
@@ -17,7 +17,7 @@ function fixture(entries = {}) {
   } };
 }
 test("migrate the previous highlight preference and persist both settings together", () => {
-  const f = fixture({ "dsh-harbor.private-output-highlight.enabled": "false" });
+  const f = fixture({ "dsh-ssh-panel.private-output-highlight.enabled": "false" });
   const store = createDisplaySettings(f);
   assert.deepEqual(store.getSnapshot(), { highlightEnabled: false, theme: "system" });
   store.update({ theme: "light" });
@@ -213,7 +213,7 @@ test("legacy saved rules render live, honor enabled:false, and never overpaint r
 
 test("default highlighting is off, with explicit and legacy opt-ins preserved", () => {
   assert.deepEqual(createDisplaySettings(fixture()).getSnapshot(), { theme: "system", highlightEnabled: false });
-  assert.equal(createDisplaySettings(fixture({ "dsh-harbor.private-output-highlight.enabled": "true" })).getSnapshot().highlightEnabled, true);
+  assert.equal(createDisplaySettings(fixture({ "dsh-ssh-panel.private-output-highlight.enabled": "true" })).getSnapshot().highlightEnabled, true);
   assert.equal(createDisplaySettings(fixture({ [KEY]: JSON.stringify({ theme: "light", highlightEnabled: true }) })).getSnapshot().highlightEnabled, true);
 });
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { PassThrough, Writable } from "node:stream";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { streamRouteDescriptor } from "../../../src/host/service/stream-routes.js";
 
 function response() {
@@ -31,12 +31,12 @@ function response() {
 // is safe: chrooted SFTP and shell namespaces may resolve it differently, so
 // archive requests are rejected outright — no archive implementation exists.
 {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   const res = response();
   // The WebServer admits a request before invoking the handler; this harness
   // calls the handler as an already-admitted request.
   service.handleStreamRoute(
-    { method: "GET", url: "/harbor/stream/archive?connectionId=c1&path=%2Fdata", socket: {} },
+    { method: "GET", url: "/ssh-panel/stream/archive?connectionId=c1&path=%2Fdata", socket: {} },
     res
  );
 
@@ -58,9 +58,9 @@ function response() {
   const calls = [];
   const descriptor = streamRouteDescriptor({ handleStreamRoute: (...args) => calls.push(args) });
   assert.equal(descriptor.kind, "prefix");
-  assert.equal(descriptor.path, "/harbor/stream");
+  assert.equal(descriptor.path, "/ssh-panel/stream");
   assert.equal(descriptor.auth, "required", "the byte plane must never be anonymously reachable");
-  const req = { method: "GET", url: "/harbor/stream/file?connectionId=c1&path=%2Fx" };
+  const req = { method: "GET", url: "/ssh-panel/stream/file?connectionId=c1&path=%2Fx" };
   const res = response();
   descriptor.handler(req, res);
   assert.deepEqual(calls, [[req, res]], "the registered handler delegates to the service");
@@ -71,7 +71,7 @@ console.log("stream routes: archive namespace guard passed");
 // A browser disconnect must stop the upstream SFTP stream, even if the peer
 // would otherwise continue producing data indefinitely.
 {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   const upstream = new PassThrough();
   service.ctx = { logger: { warn() {} } };
   service.streamPrepareSftp = async () => ({ sftp: {
@@ -87,7 +87,7 @@ console.log("stream routes: archive namespace guard passed");
 }
 
 {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   const upstream = new PassThrough();
   service.streamPrepareSftp = async () => ({ sftp: {
     stat(_path, cb) { cb(null, { size: 1024, mode: 0o100600 }); },
@@ -101,7 +101,7 @@ console.log("stream routes: archive namespace guard passed");
   await new Promise((resolve) => setImmediate(resolve));
   const poll = (connectionId) => {
     const reply = response();
-    service.handleStreamRoute({ method: "GET", url: `/harbor/stream/verification?connectionId=${connectionId}&id=${id}` }, reply);
+    service.handleStreamRoute({ method: "GET", url: `/ssh-panel/stream/verification?connectionId=${connectionId}&id=${id}` }, reply);
     return reply;
   };
   assert.deepEqual(JSON.parse(poll("c1").body), { bytes: 256, total: 1024 });
@@ -147,7 +147,7 @@ async function uploadFixture(cancel, concurrentTarget = false) {
       callback(null);
     }
   };
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   const connection = { client: new EventEmitter() };
   service.streamPrepareSftp = async () => ({ connection, sftp });
   const req = new EventEmitter();
@@ -159,7 +159,7 @@ async function uploadFixture(cancel, concurrentTarget = false) {
     const end = res.end.bind(res);
     res.end = (body) => { end(body); resolve(); };
   });
-  const url = new URL("http://localhost/harbor/stream/file?path=%2Fdata%2Fconfig");
+  const url = new URL("http://localhost/ssh-panel/stream/file?path=%2Fdata%2Fconfig");
   if (concurrentTarget) url.searchParams.set("overwrite", "false");
   await service.streamUploadFile(req, res, url, "c1");
   req.emit("data", Buffer.from("replacement"));

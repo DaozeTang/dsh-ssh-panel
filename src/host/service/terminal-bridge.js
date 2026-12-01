@@ -1,5 +1,5 @@
 /**
- * Bridge between Harbor's SSH PTY sessions and the host's official
+ * Bridge between the SSH panel's SSH PTY sessions and the host's official
  * persistent-terminal registry (`ctx.terminals`).
  *
  * The registry only knows the sessions its registered backends publish, and
@@ -14,7 +14,7 @@
 import { toReadableText } from "../../shared/terminal-text.js";
 import { redactForModel } from "../policy/redact.js";
 import { normalizeOwner } from "../terminal/owner.js";
-import { harborHub } from "../runtime/service-hub.js";
+import { sshPanelHub } from "../runtime/service-hub.js";
 
 /** How long an agent terminal may take to reach its first prompt. */
 const AGENT_STARTUP_TIMEOUT_MS = 15000;
@@ -93,7 +93,7 @@ export const withTerminalBridge = (Base) => class extends Base {
 
   /** Whether the official registry currently serves SSH sessions. */
   sshTerminalBackendActive() {
-    return harborHub().backend !== null;
+    return sshPanelHub().backend !== null;
   }
 
   /**

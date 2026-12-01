@@ -6,7 +6,7 @@
 // secondary slots, and the ssh2 connectConfig assembly.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { authSchema, credentialListResultSchema, profileSaveResultSchema } from "../../../src/rpc/schemas.js";
 import { createAuthTracker, makeAuthHandler } from "../../../src/host/ssh/auth.js";
 
@@ -108,7 +108,7 @@ test("partial-success restart is bounded against a nonconformant server", () => 
 // ── credential resolution + connectConfig assembly ──────────────────────────
 
 function makeService() {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.connections = new Map();
   const store = new Map();
   const key = (ref) => (typeof ref === "string" ? ref : JSON.stringify(ref));

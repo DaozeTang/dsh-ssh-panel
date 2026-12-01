@@ -51,11 +51,11 @@ export function Dialog({
       // settings dialog behind it at the same time.
       if (!isTopDialog(dialogToken)) return;
       // An open anchored menu owns Escape (it closes the menu, not the dialog).
-      if (event.key === "Escape" && document.querySelector(".hb-menu") !== null) return;
+      if (event.key === "Escape" && document.querySelector(".sp-menu") !== null) return;
       if (event.key === "Escape") { event.stopPropagation(); onCloseRef.current(); return; }
       if (event.key !== "Tab") return;
       // Focus inside a portalled menu is managed by the menu itself.
-      if (document.activeElement?.closest?.(".hb-menu")) return;
+      if (document.activeElement?.closest?.(".sp-menu")) return;
       const nodes = [...(panel?.querySelectorAll(FOCUSABLE) ?? [])].filter((node) => node.offsetParent !== null);
       if (nodes.length === 0) return;
       const firstNode = nodes[0];
@@ -81,33 +81,33 @@ export function Dialog({
 
   if (!open) return null;
   return createPortal(
-    <div className="hb-portal hb">
+    <div className="sp-portal hb">
       <div
-        className="hb-scrim"
+        className="sp-scrim"
         onMouseDown={(event) => { if (closeOnScrim && event.target === event.currentTarget) onClose(); }}
       >
         <div
           ref={panelRef}
           className={cx(
-            "hb-dialog",
-            width === "sm" && "hb-dialog--sm",
-            width === "wide" && "hb-dialog--wide",
-            width === "full" && "hb-dialog--full"
+            "sp-dialog",
+            width === "sm" && "sp-dialog--sm",
+            width === "wide" && "sp-dialog--wide",
+            width === "full" && "sp-dialog--full"
           )}
           role="dialog"
           aria-modal="true"
           aria-labelledby={title !== undefined ? titleId : undefined}
           aria-describedby={description !== undefined ? descId : undefined}
         >
-          <header className="hb-dialog__head">
-            <div className="hb-dialog__heading">
-              {title !== undefined && <h2 className="hb-dialog__title" id={titleId}>{title}</h2>}
-              {description !== undefined && <p className="hb-dialog__desc" id={descId}>{description}</p>}
+          <header className="sp-dialog__head">
+            <div className="sp-dialog__heading">
+              {title !== undefined && <h2 className="sp-dialog__title" id={titleId}>{title}</h2>}
+              {description !== undefined && <p className="sp-dialog__desc" id={descId}>{description}</p>}
             </div>
             <IconButton icon="close-outline" label={t("关闭")} onClick={() => onCloseRef.current()} />
           </header>
-          <div className="hb-dialog__body">{children}</div>
-          {footer !== undefined && <footer className="hb-dialog__foot">{footer}</footer>}
+          <div className="sp-dialog__body">{children}</div>
+          {footer !== undefined && <footer className="sp-dialog__foot">{footer}</footer>}
         </div>
       </div>
     </div>,
@@ -185,14 +185,14 @@ export function ConfirmHost() {
       footer={
         <>
           <Button variant="ghost" onClick={() => settle(false)} data-modal-autofocus>{state.cancelLabel ?? t("取消")}</Button>
-          <span className="hb-spacer" />
+          <span className="sp-spacer" />
           <Button variant={state.danger ? "danger-solid" : "primary"} onClick={() => settle(true)}>
             {state.confirmLabel ?? t("确定")}
           </Button>
         </>
       }
     >
-      <p className="hb-confirm__message">{state.message}</p>
+      <p className="sp-confirm__message">{state.message}</p>
     </Dialog>
   );
 }
@@ -295,10 +295,10 @@ export function Menu({ open, anchorRef, onClose, children, align = "start", minW
 
   if (!open) return null;
   return createPortal(
-    <div className="hb-portal hb" style={{ pointerEvents: "none" }}>
+    <div className="sp-portal hb" style={{ pointerEvents: "none" }}>
       <div
         ref={menuRef}
-        className="hb-popover hb-menu"
+        className="sp-popover sp-menu"
         role="menu"
         onKeyDown={onMenuKeyDown}
         style={{ top: position?.top ?? -9999, left: position?.left ?? -9999, minWidth, pointerEvents: "auto", visibility: position === null ? "hidden" : "visible" }}
@@ -316,7 +316,7 @@ export function MenuItem({ icon, danger = false, checked = false, disabled = fal
       type="button"
       role="menuitem"
       tabIndex={-1}
-      className={cx("hb-menu__item", danger && "hb-menu__item--danger", checked && "hb-menu__item--checked")}
+      className={cx("sp-menu__item", danger && "sp-menu__item--danger", checked && "sp-menu__item--checked")}
       disabled={disabled}
       onClick={() => onSelect?.()}
     >
@@ -327,8 +327,8 @@ export function MenuItem({ icon, danger = false, checked = false, disabled = fal
  );
 }
 
-export const MenuSeparator = () => <div className="hb-menu__sep" role="separator" />;
-export const MenuLabel = ({ children }) => <div className="hb-menu__label">{children}</div>;
+export const MenuSeparator = () => <div className="sp-menu__sep" role="separator" />;
+export const MenuLabel = ({ children }) => <div className="sp-menu__label">{children}</div>;
 
 // ── toasts ─────────────────────────────────────────────────────────────────
 
@@ -363,10 +363,10 @@ export function ToastHost() {
   }, []);
   if (items.length === 0) return null;
   return createPortal(
-    <div className="hb-portal hb" style={{ pointerEvents: "none" }}>
-      <div className="hb-toasts">
+    <div className="sp-portal hb" style={{ pointerEvents: "none" }}>
+      <div className="sp-toasts">
         {items.map((item) => (
-          <div key={item.id} className={cx("hb-toast", item.tone === "error" && "hb-toast--err")} role="status" onClick={() => dismissToast(item.id)}>
+          <div key={item.id} className={cx("sp-toast", item.tone === "error" && "sp-toast--err")} role="status" onClick={() => dismissToast(item.id)}>
             <Icon name={item.tone === "error" ? "warning-triangle-outline" : "check-circle-fill"} size={14} />
             <span>{item.message}</span>
           </div>

@@ -29,18 +29,18 @@ export function PolicyCard({
         description={t("控制 AI（agent）发起的破坏性命令拦截强度。你在右侧终端亲手敲的命令不受影响。")}
       >
         <Row
-          title={<label className="hb-settings-toggle" htmlFor="harbor-agent-auto-connect">{t("AI 自动连接")}</label>}
+          title={<label className="sp-settings-toggle" htmlFor="ssh-panel-agent-auto-connect">{t("AI 自动连接")}</label>}
           meta={t("允许 AI 按名称连接已保存的服务器，并在右侧打开终端。")}
           actions={
             <Switch
-              id="harbor-agent-auto-connect"
+              id="ssh-panel-agent-auto-connect"
               checked={agentAutoConnect === true}
               disabled={agentAutoConnect === null || agentSaving}
               onChange={onToggleAgentAutoConnect}
             />
           }
         />
-        <hr className="hb-hr" />
+        <hr className="sp-hr" />
         {policyLoadFailed && (
           <ErrorNote>
             {t("无法读取当前的 AI 执行策略，下面的选项不代表宿主真实设置；请刷新页面后重试。")}
@@ -58,12 +58,12 @@ export function PolicyCard({
             }))}
           />
         </Field>
-        <div className="hb-quiet">{policyHint}</div>
-        <Notice icon="info-outline">{t("对话里选择的 DSH 权限模式会作为本次对话的上限：自动审查和完全访问会让 Harbor 让出默认拦截，仅工作区写只能使用标准档，只读会直接拒绝危险命令。")}</Notice>
+        <div className="sp-quiet">{policyHint}</div>
+        <Notice icon="info-outline">{t("对话里选择的 DSH 权限模式会作为本次对话的上限：自动审查和完全访问会让 SSH 面板让出默认拦截，仅工作区写只能使用标准档，只读会直接拒绝危险命令。")}</Notice>
 
         {execPolicy === "custom" && (
-          <div className="hb-stack hb-stack--tight">
-            <div className="hb-grid hb-grid--2">
+          <div className="sp-stack sp-stack--tight">
+            <div className="sp-grid sp-grid--2">
               {policyCategories.map((category) => (
                 <Checkbox
                   key={category.key}
@@ -81,7 +81,7 @@ export function PolicyCard({
                 spellCheck={false}
                 disabled={policySaving}
                 onChange={(event) => onRuleDraftChange(event.target.value)}
-                className="hb-input--mono"
+                className="sp-input--mono"
               />
               <div>
                 <Button

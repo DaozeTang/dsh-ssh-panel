@@ -9,7 +9,7 @@
  * made it sweep the server first.
  */
 import assert from "node:assert/strict";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { EXEC_CWD_MARKER } from "../../../src/host/exec/cwd.js";
 import { IDENTITY_END, IDENTITY_MARKER } from "../../../src/host/exec/identity.js";
 
@@ -24,7 +24,7 @@ const IDENTITY = {
 const probeOutput = `${IDENTITY_MARKER}\nuser=ops\nuid=1000\nuid=1000\nshell=/bin/bash\nhome=/home/ops\nstart=/srv/app\n${IDENTITY_END}\n`;
 
 function service() {
-  const svc = Object.create(HarborService.prototype);
+  const svc = Object.create(SshPanelService.prototype);
   svc.config = { maxBufferBytes: 1024 * 1024 };
   svc.connections = new Map();
   svc.sessions = new Map();

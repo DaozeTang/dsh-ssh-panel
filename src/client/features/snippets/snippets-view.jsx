@@ -13,7 +13,7 @@ import {
   availableCommandSnippets, expandSnippet, loadCommandSnippets, matchingCommandSnippets,
   saveCommandSnippets, searchCommandSnippets, snippetParameters
 } from "./command-snippets.js";
-import { harborUiSetError } from "../../state/store.js";
+import { sshPanelUiSetError } from "../../state/store.js";
 import { resolvePaneTerminal } from "../../state/session-terminals.js";
 import { t } from "../../../i18n/core.js";
 
@@ -27,8 +27,8 @@ export function SnippetsView({ api, active, sessionId, profiles, groups, onFille
 
   useEffect(() => {
     const sync = () => setItems(loadCommandSnippets());
-    window.addEventListener("dsh-harbor-command-snippets", sync);
-    return () => window.removeEventListener("dsh-harbor-command-snippets", sync);
+    window.addEventListener("dsh-ssh-panel-command-snippets", sync);
+    return () => window.removeEventListener("dsh-ssh-panel-command-snippets", sync);
   }, []);
 
   // Every tab stays mounted and inactive ones are hidden with CSS, so the
@@ -56,7 +56,7 @@ export function SnippetsView({ api, active, sessionId, profiles, groups, onFille
   }, [draft, targetSessionId]);
 
   const fill = async (command, expectedSessionId) => {
-    if (targetSessionId === null) return harborUiSetError(t("请先打开当前服务器的终端，再填入快捷命令"));
+    if (targetSessionId === null) return sshPanelUiSetError(t("请先打开当前服务器的终端，再填入快捷命令"));
     if (expectedSessionId !== undefined && targetSessionId !== expectedSessionId) return;
     try {
       await api.write(targetSessionId, command);
@@ -64,12 +64,12 @@ export function SnippetsView({ api, active, sessionId, profiles, groups, onFille
       setQuery("");
       onFilled?.();
     } catch (error) {
-      harborUiSetError(t(`填入快捷命令失败：${error?.message ?? String(error)}`));
+      sshPanelUiSetError(t(`填入快捷命令失败：${error?.message ?? String(error)}`));
     }
   };
 
   const choose = (item) => {
-    if (targetSessionId === null) return harborUiSetError(t("请先打开当前服务器的终端，再填入快捷命令"));
+    if (targetSessionId === null) return sshPanelUiSetError(t("请先打开当前服务器的终端，再填入快捷命令"));
     const parameters = snippetParameters(item.command);
     if (parameters.length > 0) setDraft({ item, parameters, sessionId: targetSessionId });
     else void fill(item.command);
@@ -78,8 +78,8 @@ export function SnippetsView({ api, active, sessionId, profiles, groups, onFille
   const save = () => {
     const name = form.name.trim();
     const command = form.command.trim();
-    if (name === "" || command === "") return harborUiSetError(t("请填写快捷命令的名称和命令内容"));
-    if (form.scope !== "global" && form.scopeId === "") return harborUiSetError(t("请选择命令适用的分组或服务器"));
+    if (name === "" || command === "") return sshPanelUiSetError(t("请填写快捷命令的名称和命令内容"));
+    if (form.scope !== "global" && form.scopeId === "") return sshPanelUiSetError(t("请选择命令适用的分组或服务器"));
     const next = [...items, {
       id: crypto.randomUUID(), name, command, scope: form.scope,
       scopeId: form.scope === "global" ? null : form.scopeId
@@ -104,13 +104,13 @@ export function SnippetsView({ api, active, sessionId, profiles, groups, onFille
   };
 
   return (
-    <div className="hb-pane hb-pad hb-stack">
-      <div className="hb-pane__head">
-        <div className="hb-pane__heading">
-          <div className="hb-title">{t("快捷命令")}</div>
-          <div className="hb-quiet">{t("点击只填入终端输入行，按 Enter 后才执行。")}</div>
+    <div className="sp-pane sp-pad sp-stack">
+      <div className="sp-pane__head">
+        <div className="sp-pane__heading">
+          <div className="sp-title">{t("快捷命令")}</div>
+          <div className="sp-quiet">{t("点击只填入终端输入行，按 Enter 后才执行。")}</div>
         </div>
-        <div className="hb-pane__actions">
+        <div className="sp-pane__actions">
           <Button size="sm" variant={editorOpen ? "ghost" : "secondary"} icon={editorOpen ? "close-outline" : "plus-outline"} onClick={() => setEditorOpen((value) => !value)}>
             {editorOpen ? t("收起") : t("自定义")}
           </Button>
@@ -118,9 +118,9 @@ export function SnippetsView({ api, active, sessionId, profiles, groups, onFille
       </div>
 
       {editorOpen && (
-        <div className="hb-card">
-          <div className="hb-card__body" style={{ gap: 10 }}>
-            <div className="hb-grid hb-grid--2">
+        <div className="sp-card">
+          <div className="sp-card__body" style={{ gap: 10 }}>
+            <div className="sp-grid sp-grid--2">
               <Field label={t("名称")}>
                 <TextInput value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder={t("查看 nginx 状态")} />
               </Field>
@@ -137,7 +137,7 @@ export function SnippetsView({ api, active, sessionId, profiles, groups, onFille
               </Field>
             </div>
             <Field label={t("命令")} hint={t("用 {{name}} 声明参数，填入时会先询问。")}>
-              <TextInput className="hb-input--mono" value={form.command} onChange={(event) => setForm({ ...form, command: event.target.value })} placeholder="systemctl status {{service}}" />
+              <TextInput className="sp-input--mono" value={form.command} onChange={(event) => setForm({ ...form, command: event.target.value })} placeholder="systemctl status {{service}}" />
             </Field>
             {form.scope === "group" && (
               <Field label={t("分组")}>
@@ -157,8 +157,8 @@ export function SnippetsView({ api, active, sessionId, profiles, groups, onFille
                 />
               </Field>
  )}
-            <div className="hb-inline">
-              <span className="hb-spacer" />
+            <div className="sp-inline">
+              <span className="sp-spacer" />
               <Button variant="secondary" size="sm" onClick={() => setEditorOpen(false)}>{t("取消")}</Button>
               <Button variant="primary" size="sm" icon="save-outline" onClick={save}>{t("保存")}</Button>
             </div>
@@ -166,18 +166,18 @@ export function SnippetsView({ api, active, sessionId, profiles, groups, onFille
         </div>
  )}
 
-      <div className="hb-inputgroup">
-        <span className="hb-inputgroup__icon"><Icon name="search-outline" size={14} /></span>
+      <div className="sp-inputgroup">
+        <span className="sp-inputgroup__icon"><Icon name="search-outline" size={14} /></span>
         <input
           ref={searchRef}
-          className="hb-input"
+          className="sp-input"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={t("搜索名称或命令，例如：nginx、日志、docker…")}
         />
       </div>
 
-      {active === null && <div className="hb-notice"><Icon name="info-outline" size={14} />{t("请先连接服务器；你仍可浏览和搜索内置命令。")}</div>}
+      {active === null && <div className="sp-notice"><Icon name="info-outline" size={14} />{t("请先连接服务器；你仍可浏览和搜索内置命令。")}</div>}
 
       {draft !== null && (
         <SnippetParameterForm
@@ -188,7 +188,7 @@ export function SnippetsView({ api, active, sessionId, profiles, groups, onFille
         />
  )}
 
-      <div className="hb-scroll hb-fill hb-list hb-list--divided">
+      <div className="sp-scroll sp-fill sp-list sp-list--divided">
         {visible.map((item) => (
           <Row
             key={item.id}
@@ -198,7 +198,7 @@ export function SnippetsView({ api, active, sessionId, profiles, groups, onFille
                 {item.builtIn !== true && <Badge tone="accent">{t("自定义")}</Badge>}
               </>
             }
-            meta={<code className="hb-mono hb-truncate hb-snippet__cmd">{item.command}</code>}
+            meta={<code className="sp-mono sp-truncate sp-snippet__cmd">{item.command}</code>}
             actions={item.builtIn === true ? undefined : (
               <IconButton
                 icon="trash-outline"
@@ -238,18 +238,18 @@ function SnippetParameterForm({ draft, onCancel, onFill }) {
 
   return (
     <form
-      className="hb-card"
+      className="sp-card"
       onSubmit={submit}
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onCancel(); } }}
     >
-      <div className="hb-card__body" style={{ gap: 10 }}>
-        <div className="hb-inline">
+      <div className="sp-card__body" style={{ gap: 10 }}>
+        <div className="sp-inline">
           <Icon name="list-pen-outline" size={14} />
-          <span className="hb-strong">{draft.item.name}</span>
-          <span className="hb-spacer" />
+          <span className="sp-strong">{draft.item.name}</span>
+          <span className="sp-spacer" />
           <IconButton icon="close-outline" label={t("取消")} size="sm" onClick={onCancel} />
         </div>
-        <div className="hb-grid hb-grid--2">
+        <div className="sp-grid sp-grid--2">
           {draft.parameters.map((name, index) => (
             <Field key={name} label={name}>
               <TextInput
@@ -262,15 +262,15 @@ function SnippetParameterForm({ draft, onCancel, onFill }) {
  ))}
         </div>
         {preview === null && complete && (
-          <span className="hb-field__error" role="alert">{t("参数占位符必须放在引号外，命令和参数不能包含控制字符。")}</span>
+          <span className="sp-field__error" role="alert">{t("参数占位符必须放在引号外，命令和参数不能包含控制字符。")}</span>
  )}
         {preview !== null && (
           <Field label={t("命令预览")}>
-            <output className="hb-input hb-input--mono" style={{ height: "auto", padding: "8px 12px", whiteSpace: "pre-wrap", overflowWrap: "anywhere", display: "block" }}>{preview}</output>
+            <output className="sp-input sp-input--mono" style={{ height: "auto", padding: "8px 12px", whiteSpace: "pre-wrap", overflowWrap: "anywhere", display: "block" }}>{preview}</output>
           </Field>
  )}
-        <div className="hb-inline">
-          <span className="hb-spacer" />
+        <div className="sp-inline">
+          <span className="sp-spacer" />
           <Button type="submit" variant="primary" size="sm" icon="terminal" busy={busy} disabled={preview === null}>{t("填入终端")}</Button>
         </div>
       </div>

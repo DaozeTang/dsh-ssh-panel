@@ -13,7 +13,7 @@ export function registerSettingsNavIcon({ slots, component, onError = () => {} }
   try {
     return slots.inject("settings.section.icon", () => {
       try {
-        return slots.register({ name: "settings.section.icon", id: "harbor-resources" }, component);
+        return slots.register({ name: "settings.section.icon", id: "ssh-panel-resources" }, component);
       } catch (error) {
         onError(error);
         return undefined;

@@ -73,18 +73,18 @@ export const Button = React.forwardRef(function Button({
       ref={ref}
       type={type}
       className={cx(
-        "hb-btn",
-        `hb-btn--${variant}`,
-        size === "sm" && "hb-btn--sm",
-        block && "hb-btn--block",
-        iconOnly && "hb-btn--icon-only",
+        "sp-btn",
+        `sp-btn--${variant}`,
+        size === "sm" && "sp-btn--sm",
+        block && "sp-btn--block",
+        iconOnly && "sp-btn--icon-only",
         className
  )}
       disabled={disabled === true || busy}
       aria-busy={busy === true ? "true" : undefined}
       {...rest}
     >
-      {busy ? <span className="hb-spinner" /> : icon !== undefined ? <Icon name={icon} size={size === "sm" ? 14 : 16} /> : null}
+      {busy ? <span className="sp-spinner" /> : icon !== undefined ? <Icon name={icon} size={size === "sm" ? 14 : 16} /> : null}
       {iconOnly ? null : children}
       {trailingIcon !== undefined && !busy ? <Icon name={trailingIcon} size={size === "sm" ? 14 : 16} /> : null}
     </button>
@@ -96,7 +96,7 @@ export function IconButton({ icon, label, active, size = "md", danger = false, c
   return (
     <button
       type="button"
-      className={cx("hb-iconbtn", active && "hb-iconbtn--active", danger && "hb-iconbtn--danger", size === "sm" && "hb-iconbtn--sm", className)}
+      className={cx("sp-iconbtn", active && "sp-iconbtn--active", danger && "sp-iconbtn--danger", size === "sm" && "sp-iconbtn--sm", className)}
       title={label}
       aria-label={label}
       aria-pressed={active === undefined ? undefined : active === true}
@@ -135,14 +135,14 @@ export function Field({ label, hint, error, htmlFor, children, className }) {
     }
   }
   return (
-    <div className={cx("hb-field", className)}>
+    <div className={cx("sp-field", className)}>
       {label !== undefined && (associated
-        ? <label className="hb-field__label" id={labelId} htmlFor={controlId}>{label}</label>
-        : <span className="hb-field__label" id={labelId}>{label}</span>)}
-      {associated ? control : <div className="hb-field__group" role="group" aria-labelledby={labelId}>{control}</div>}
+        ? <label className="sp-field__label" id={labelId} htmlFor={controlId}>{label}</label>
+        : <span className="sp-field__label" id={labelId}>{label}</span>)}
+      {associated ? control : <div className="sp-field__group" role="group" aria-labelledby={labelId}>{control}</div>}
       {error !== undefined && error !== null && error !== ""
-        ? <span className="hb-field__error" role="alert">{error}</span>
- : hint !== undefined ? <span className="hb-field__hint">{hint}</span> : null}
+        ? <span className="sp-field__error" role="alert">{error}</span>
+ : hint !== undefined ? <span className="sp-field__hint">{hint}</span> : null}
     </div>
  );
 }
@@ -151,7 +151,7 @@ export const TextInput = React.forwardRef(function TextInput({ invalid = false, 
   return (
     <input
       ref={ref}
-      className={cx("hb-input", invalid && "hb-input--invalid", mono && "hb-input--mono", size === "sm" && "hb-input--sm", className)}
+      className={cx("sp-input", invalid && "sp-input--invalid", mono && "sp-input--mono", size === "sm" && "sp-input--sm", className)}
       aria-invalid={invalid === true ? "true" : undefined}
       {...rest}
     />
@@ -161,16 +161,16 @@ export const TextInput = React.forwardRef(function TextInput({ invalid = false, 
 /** A text field with a leading icon and/or trailing controls. */
 export function InputGroup({ icon, suffix, children, className }) {
   return (
-    <div className={cx("hb-inputgroup", className)}>
-      {icon !== undefined && <span className="hb-inputgroup__icon"><Icon name={icon} size={14} /></span>}
+    <div className={cx("sp-inputgroup", className)}>
+      {icon !== undefined && <span className="sp-inputgroup__icon"><Icon name={icon} size={14} /></span>}
       {children}
-      {suffix !== undefined && <span className="hb-inputgroup__suffix">{suffix}</span>}
+      {suffix !== undefined && <span className="sp-inputgroup__suffix">{suffix}</span>}
     </div>
  );
 }
 
 export function TextArea({ className, ...rest }) {
-  return <textarea className={cx("hb-textarea", className)} {...rest} />;
+  return <textarea className={cx("sp-textarea", className)} {...rest} />;
 }
 
 /**
@@ -179,7 +179,7 @@ export function TextArea({ className, ...rest }) {
  */
 export function Select({ options = [], className, ...rest }) {
   return (
-    <select className={cx("hb-select", className)} {...rest}>
+    <select className={cx("sp-select", className)} {...rest}>
       {options.map((option) => {
         const value = typeof option === "string" ? option : option.value;
         const label = typeof option === "string" ? option : option.label;
@@ -196,18 +196,18 @@ export function Switch({ checked, onChange, disabled = false, label, id }) {
       type="button"
       role="switch"
       id={id}
-      className="hb-switch"
+      className="sp-switch"
       data-on={checked === true ? "true" : "false"}
       aria-checked={checked === true}
       disabled={disabled}
       onClick={() => onChange(!checked)}
     >
-      <span className="hb-switch__thumb" />
+      <span className="sp-switch__thumb" />
     </button>
  );
   if (label === undefined) return control;
   return (
-    <label className="hb-check" style={{ gap: 10 }}>
+    <label className="sp-check" style={{ gap: 10 }}>
       {control}
       <span>{label}</span>
     </label>
@@ -217,7 +217,7 @@ export function Switch({ checked, onChange, disabled = false, label, id }) {
 export function Checkbox({ checked, onChange, disabled = false, label, ariaLabel }) {
   const id = useId();
   return (
-    <label className="hb-check" htmlFor={id}>
+    <label className="sp-check" htmlFor={id}>
       <input
         id={id}
         type="checkbox"
@@ -247,13 +247,13 @@ export function SegmentedControl({ value, onChange, items, label, className }) {
     onChange(next.value);
   };
   return (
-    <div className={cx("hb-seg", className)} role="tablist" aria-label={label} onKeyDown={onKeyDown}>
+    <div className={cx("sp-seg", className)} role="tablist" aria-label={label} onKeyDown={onKeyDown}>
       {items.map((item) => (
         <button
           key={item.value}
           type="button"
           role="tab"
-          className="hb-seg__item"
+          className="sp-seg__item"
           aria-selected={item.value === value}
           tabIndex={item.value === value ? 0 : -1}
           disabled={item.disabled}
@@ -270,7 +270,7 @@ export function SegmentedControl({ value, onChange, items, label, className }) {
 /**
  * Underline tabs: the workbench's view switcher.
  *
- * The label lives in `hb-tab__label` because the narrow layout hides it and
+ * The label lives in `sp-tab__label` because the narrow layout hides it and
  * keeps only the icon, so the class is part of the contract, not styling
  * detail.
  */
@@ -306,14 +306,14 @@ export function Tabs({ value, onChange, items, className, ariaLabel }) {
     refs.current[target]?.focus?.();
   };
   return (
-    <div className={cx("hb-tabs", className)} role="tablist" aria-label={ariaLabel} onKeyDown={onKeyDown}>
+    <div className={cx("sp-tabs", className)} role="tablist" aria-label={ariaLabel} onKeyDown={onKeyDown}>
       {items.map((item, index) => (
         <button
           key={item.value}
           ref={(node) => { refs.current[index] = node; }}
           type="button"
           role="tab"
-          className="hb-tab"
+          className="sp-tab"
           aria-selected={item.value === value}
           aria-label={item.ariaLabel}
           disabled={item.disabled}
@@ -323,8 +323,8 @@ export function Tabs({ value, onChange, items, className, ariaLabel }) {
           title={item.title ?? item.label}
         >
           {item.icon !== undefined && <Icon name={item.icon} size={14} />}
-          <span className="hb-tab__label">{item.label}</span>
-          {item.count !== undefined && item.count > 0 && <span className="hb-tab__count">{item.count}</span>}
+          <span className="sp-tab__label">{item.label}</span>
+          {item.count !== undefined && item.count > 0 && <span className="sp-tab__count">{item.count}</span>}
         </button>
  ))}
     </div>

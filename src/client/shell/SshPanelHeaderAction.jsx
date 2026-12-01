@@ -14,7 +14,7 @@ import { t } from "../../i18n/core.js";
 
 const POLL_MS = 1000;
 
-export function HarborHeaderAction({ openTab, isActive, label, hint }) {
+export function SshPanelHeaderAction({ openTab, isActive, label, hint }) {
   const [active, setActive] = useState(false);
 
   // The Sidebar's layout store is session-scoped and offers no cross-plugin
@@ -32,11 +32,11 @@ export function HarborHeaderAction({ openTab, isActive, label, hint }) {
     <span className="hb" style={{ display: "contents" }}>
       <button
         type="button"
-        className="hb-iconbtn hb-header-action"
+        className="sp-iconbtn sp-header-action"
         data-active={active ? "true" : "false"}
         aria-pressed={active}
-        aria-label={label ?? t("Harbor")}
-        title={hint ?? t("打开或聚焦 Harbor 标签")}
+        aria-label={label ?? t("SSH 面板")}
+        title={hint ?? t("打开或聚焦 SSH 标签")}
         onClick={() => openTab?.()}
       >
         <Icon name="terminal" size={16} />

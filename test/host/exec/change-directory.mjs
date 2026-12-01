@@ -9,11 +9,11 @@
 // test/review-regressions.mjs live in test/terminal-pool.mjs and
 // test/terminal-stream.mjs, which cover them directly.)
 import assert from "node:assert/strict";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { EXEC_CWD_MARKER } from "../../../src/host/exec/cwd.js";
 import { changeDirectoryRequestSchema } from "../../../src/rpc/schemas.js";
 
-const svc = Object.create(HarborService.prototype);
+const svc = Object.create(SshPanelService.prototype);
 svc.config = { streamHeartbeatMs: 10, maxBufferBytes: 1024 };
 svc.sessions = new Map();
 svc.connections = new Map();
@@ -53,7 +53,7 @@ assert.equal((await svc.changeDirectory({ sessionId: "s", path: "/tmp/a'b" })).o
 assert.equal(writes.join(""), "cd -- '/tmp/a'\\''b'\r", "the path is shell-quoted, not interpolated");
 
 // The normal ssh_exec path turns a resolver refusal into a real tool error.
-const execService = Object.create(HarborService.prototype);
+const execService = Object.create(SshPanelService.prototype);
 execService.config = { maxBufferBytes: 1024 };
 execService.connections = new Map([["c", { client: {}, sessions: new Set(), loginShell: "bash" }]]);
 execService.sessions = new Map();

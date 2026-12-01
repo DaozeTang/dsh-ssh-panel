@@ -7,7 +7,7 @@
 // remote file as garbage. The catch in sessions.write() that reported
 // "input is not valid base64" could never run.
 import assert from "node:assert/strict";
-import HarborService from "../../src/index.js";
+import SshPanelService from "../../src/index.js";
 import { decodeBase64Bytes, decodeData, encodeData } from "../../src/host/service/text.js";
 
 // ── the decoder refuses what it cannot decode ──────────────────────────────
@@ -30,7 +30,7 @@ import { decodeBase64Bytes, decodeData, encodeData } from "../../src/host/servic
 
 // ── sessions.write: a malformed keystroke frame never reaches the shell ────
 {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   const writes = [];
   const session = {
     id: "pty-1",
@@ -55,7 +55,7 @@ import { decodeBase64Bytes, decodeData, encodeData } from "../../src/host/servic
 
 // ── sftpWriteFile: a malformed frame never reaches the remote file ─────────
 {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = {};
   const calls = [];
   const sftp = new Proxy({}, {

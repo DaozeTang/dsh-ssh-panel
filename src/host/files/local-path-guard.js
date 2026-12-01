@@ -1,7 +1,7 @@
 /**
- * Local-filesystem boundary for Harbor's agent file tools.
+ * Local-filesystem boundary for the SSH panel's agent file tools.
  *
- * Harbor's transfer tools are the only agent-reachable primitives that touch
+ * the SSH panel's transfer tools are the only agent-reachable primitives that touch
  * the DSH host's own filesystem: `sftp_upload_*` read a local source and
  * `sftp_download_dir` writes a local destination. DSH's file sandbox governs
  * its own read/write/bash tools, not plugin code, so without this module a

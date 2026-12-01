@@ -116,7 +116,7 @@ for (const status of [2, 3]) {
   const block = statusBlock(status);
   assert.doesNotMatch(block, /exit 125/, `status ${status} must not abort the command`);
   assert.match(block, /continuing from the login directory/, `status ${status} must announce the fallback`);
-  assert.doesNotMatch(block, /EXEC_CWD_MARKER|__DSH_HARBOR_CWD_V2__/, `status ${status} must not emit a second marker`);
+  assert.doesNotMatch(block, /EXEC_CWD_MARKER|__DSH_SSH_PANEL_CWD_V2__/, `status ${status} must not emit a second marker`);
 }
 // The marker is printed exactly once for every status, after the branches: an
 // empty payload makes extractExecCwd report cwd null, which is what lets the

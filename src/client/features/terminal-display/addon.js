@@ -243,7 +243,7 @@ export class OutputHighlightAddon {
     this.retryAt = this.now() + delay;
     if (this.lastError !== code) {
       this.lastError = code;
-      console.warn(`[dsh-harbor] Semantic highlighting unavailable (${code}); retrying in ${delay} ms`);
+      console.warn(`[dsh-ssh-panel] Semantic highlighting unavailable (${code}); retrying in ${delay} ms`);
     }
     clearTimeout(this.retryTimer);
     this.retryTimer = setTimeout(() => {
@@ -262,7 +262,7 @@ export class OutputHighlightAddon {
     clearInterval(this.pollTimer);
     this.pollTimer = undefined;
     this.clear();
-    console.warn("[dsh-harbor] Semantic highlighting disabled for this terminal");
+    console.warn("[dsh-ssh-panel] Semantic highlighting disabled for this terminal");
   }
   dispose() {
     if (this.disposed) return;

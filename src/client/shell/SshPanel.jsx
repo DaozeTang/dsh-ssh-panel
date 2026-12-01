@@ -19,13 +19,13 @@ import { ConnectDialog } from "../features/connect/connect-dialog.jsx";
 import { BatchDialog } from "../features/batch/batch-dialog.jsx";
 import { SnippetsView } from "../features/snippets/snippets-view.jsx";
 import { PolicyMenu } from "../features/policy/policy-menu.jsx";
-import { HarborFiles } from "../features/files/HarborFiles.jsx";
+import { SshPanelFiles } from "../features/files/SshPanelFiles.jsx";
 import { TunnelsPane } from "../features/tunnels/tunnels-pane.jsx";
 import { LogsPane } from "../features/logs/logs-pane.jsx";
 import { MonitorPane } from "../features/monitor/monitor-pane.jsx";
 import {
-  getHarborUiSnapshot, useHarborUi, harborUiSetActiveConnection, harborUiSetBusy, harborUiSetConnections,
-  harborUiSetError, harborUiSetFeatures, harborUiSetProjectTarget, harborUiAnnounceAgentConnections
+  getSshPanelUiSnapshot, useSshPanelUi, sshPanelUiSetActiveConnection, sshPanelUiSetBusy, sshPanelUiSetConnections,
+  sshPanelUiSetError, sshPanelUiSetFeatures, sshPanelUiSetProjectTarget, sshPanelUiAnnounceAgentConnections
 } from "../state/store.js";
 import {
   DEFAULT_VIEW_ID, adoptIntoView, claimPendingOpens, closeInView, forgetView, openInView,
@@ -54,7 +54,7 @@ class PaneBoundary extends React.Component {
     return { error };
   }
   componentDidCatch(error) {
-    console.error("[dsh-harbor] pane crashed:", error);
+    console.error("[dsh-ssh-panel] pane crashed:", error);
   }
   componentDidUpdate(previous) {
     if (this.state.error !== null && previous.resetKey !== this.props.resetKey) this.reset();
@@ -65,7 +65,7 @@ class PaneBoundary extends React.Component {
   render() {
     if (this.state.error === null) return this.props.children;
     return (
-      <div className="hb-pad hb-stack">
+      <div className="sp-pad sp-stack">
         <ErrorNote>{t(`此页签出错：${this.state.error?.message ?? String(this.state.error)}`)}</ErrorNote>
         <div>
           <Button variant="secondary" size="sm" icon="refresh-outline" onClick={() => this.reset()}>{t("重试")}</Button>
@@ -88,23 +88,23 @@ let listErrorShown = null;
 async function refreshConnections(api, sessionId) {
   try {
     const { connections, activeConnectionId } = await api.list(sessionId);
-    harborUiSetConnections(connections);
-    harborUiSetActiveConnection(activeConnectionId ?? null);
+    sshPanelUiSetConnections(connections);
+    sshPanelUiSetActiveConnection(activeConnectionId ?? null);
     // The session watcher opens/focuses the tab; the panel only needs the
     // connection queued for its own view. Passing the session keeps another
     // conversation's reveal out of this pane.
-    harborUiAnnounceAgentConnections(connections, { sessionId });
+    sshPanelUiAnnounceAgentConnections(connections, { sessionId });
     // A poll that failed once used to leave its message up for the rest of the
     // session: the next successful list arrives five seconds later and nothing
     // removed it, so the panel kept claiming it could not refresh while showing
     // fresh data.
     if (listErrorShown !== null) {
-      if (getHarborUiSnapshot().error === listErrorShown) harborUiSetError(null);
+      if (getSshPanelUiSnapshot().error === listErrorShown) sshPanelUiSetError(null);
       listErrorShown = null;
     }
   } catch (error) {
     listErrorShown = t(`无法刷新 SSH 连接列表：${error?.message ?? String(error)}`);
-    harborUiSetError(listErrorShown);
+    sshPanelUiSetError(listErrorShown);
   }
 }
 
@@ -120,9 +120,9 @@ const VIEWS = [
   { value: "logs", icon: "archive-outline", label: () => t("日志"), feature: "showLogs" }
 ];
 
-export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID, viewSignal, initialView = "terminal" }) {
+export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID, viewSignal, initialView = "terminal" }) {
   useLanguage();
-  const ui = useHarborUi();
+  const ui = useSshPanelUi();
   // The panel owns its view state; initialView exists for the offline preview
   // harness and for tests, which need to render a specific surface.
   const [view, setView] = useState(initialView);
@@ -149,9 +149,9 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
 
   useEffect(() => {
     let alive = true;
-    const before = getHarborUiSnapshot().features;
+    const before = getSshPanelUiSnapshot().features;
     api.agentSettingsGet().then(({ features: loaded }) => {
-      if (alive && loaded !== undefined && getHarborUiSnapshot().features === before) harborUiSetFeatures(loaded);
+      if (alive && loaded !== undefined && getSshPanelUiSnapshot().features === before) sshPanelUiSetFeatures(loaded);
     }).catch(() => {});
     return () => { alive = false; };
   }, [api]);
@@ -270,8 +270,8 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
     const signature = target.connectionId + "\u0000" + target.path;
     if (consumedProjectTargetRef.current === signature) return undefined;
     consumedProjectTargetRef.current = signature;
-    // Let HarborFiles mount (and load) with the target path first.
-    const timer = setTimeout(() => harborUiSetProjectTarget(null), 0);
+    // Let SshPanelFiles mount (and load) with the target path first.
+    const timer = setTimeout(() => sshPanelUiSetProjectTarget(null), 0);
     return () => clearTimeout(timer);
   }, [ui.projectTarget, resolvedActiveConnectionId]);
 
@@ -314,7 +314,7 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
  .then(() => refreshConnections(api, sessionId))
  .catch((error) => {
         const message = error?.message ?? String(error);
-        harborUiSetError(/404|not mounted|not-mounted/i.test(message)
+        sshPanelUiSetError(/404|not mounted|not-mounted/i.test(message)
           ? t("切换 Agent 目标失败：宿主端仍是旧版本（没有 selectConnection 接口），重启 dsh web / DSH.app 后即可生效")
  : t(`切换 Agent 目标失败：${message}`));
       });
@@ -322,17 +322,17 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
 
   const openTerminal = async () => {
     if (active === null) return;
-    harborUiSetBusy(true);
-    harborUiSetError(null);
+    sshPanelUiSetBusy(true);
+    sshPanelUiSetError(null);
     try {
       // Ownership makes this idempotent: the host returns this conversation's
       // live terminal when there is one, so a double click cannot open two.
       await api.openSession(active.connectionId, 100, 30, { sessionId, openedBy: "panel" });
       await refreshConnections(api, sessionId);
     } catch (error) {
-      harborUiSetError(error?.message ?? String(error));
+      sshPanelUiSetError(error?.message ?? String(error));
     } finally {
-      harborUiSetBusy(false);
+      sshPanelUiSetBusy(false);
     }
   };
 
@@ -366,18 +366,18 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
       await refreshConnections(api, sessionId);
     } catch (error) {
       openInView(viewId, connectionId);
-      harborUiSetError(t(`断开服务器失败：${error?.message ?? String(error)}`));
+      sshPanelUiSetError(t(`断开服务器失败：${error?.message ?? String(error)}`));
     }
   };
 
   const cdFromFiles = async (dir) => {
     const terminalId = resolvePaneTerminal(active, sessionId).sessionId;
-    if (!terminalId || !dir) return harborUiSetError(t("请先打开当前服务器的终端，再使用 cd"));
+    if (!terminalId || !dir) return sshPanelUiSetError(t("请先打开当前服务器的终端，再使用 cd"));
     try {
       await api.changeDirectory(terminalId, dir);
       setView("terminal");
     } catch (error) {
-      harborUiSetError(t(`cd 失败：${error?.message ?? String(error)}`));
+      sshPanelUiSetError(t(`cd 失败：${error?.message ?? String(error)}`));
     }
   };
 
@@ -414,12 +414,12 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
   };
 
   return (
-    <div className="hb hb-shell" data-dsh-harbor-panel="true">
-      <div className="hb-toolbar">
+    <div className="hb sp-shell" data-dsh-ssh-panel-panel="true">
+      <div className="sp-toolbar">
         {/* The strip scrolls; the connect button must not: three open servers in
             a narrow sidebar used to push it out of reach. */}
-        <div className="hb-strip">
-          <div className="hb-servers" role="tablist" aria-label={t("已打开的服务器")} onKeyDown={onServerStripKeyDown}>
+        <div className="sp-strip">
+          <div className="sp-servers" role="tablist" aria-label={t("已打开的服务器")} onKeyDown={onServerStripKeyDown}>
             {paneConnections.map((connection) => {
               const isActive = connection.connectionId === resolvedActiveConnectionId;
               const isAgentTarget = connection.connectionId === ui.activeConnectionId;
@@ -437,7 +437,7 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
               return (
                 <div
                   key={connection.connectionId}
-                  className="hb-server"
+                  className="sp-server"
                   data-active={isActive ? "true" : "false"}
                 >
                   <button
@@ -447,7 +447,7 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
                     // Roving tab order: one stop for the strip, arrows move between
                     // servers.
                     tabIndex={isActive ? 0 : -1}
-                    className="hb-server__tab"
+                    className="sp-server__tab"
                     onClick={() => { selectInView(viewId, connection.connectionId); bindAgent(connection.connectionId); }}
                     title={`${connection.username}@${connection.host}:${connection.port} · ${statusText}${isAgentTarget ? t("（Agent 的作用目标）") : ""}`}
                   >
@@ -455,9 +455,9 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
                       tone={!status.connected ? "err" : status.agentActive ? "busy" : "ok"}
                       title={statusText}
                     />
-                    <span className="hb-server__label">{connection.name || connection.host}</span>
+                    <span className="sp-server__label">{connection.name || connection.host}</span>
                     <span
-                      className="hb-server__terminal"
+                      className="sp-server__terminal"
                       data-on={status.hasTerminal ? "true" : "false"}
                       title={status.hasTerminal ? t("本对话的终端运行中") : t("本对话暂无终端")}
                       aria-hidden="true"
@@ -475,7 +475,7 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
                   </button>
                   <button
                     type="button"
-                    className="hb-server__close"
+                    className="sp-server__close"
                     aria-label={t(`关闭此栏的 ${connection.name || connection.host} 标签`)}
                     title={t("关闭此栏标签（只结束本对话的终端；没有别的对话在用这台服务器时才断开）")}
                     onClick={() => { void closePaneTab(connection.connectionId); }}
@@ -485,32 +485,32 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
                 </div>
  );
             })}
-            {paneConnections.length === 0 && <span className="hb-quiet hb-nowrap">{t("还没有连接")}</span>}
+            {paneConnections.length === 0 && <span className="sp-quiet sp-nowrap">{t("还没有连接")}</span>}
           </div>
-          <IconButton icon="plus-outline" label={t("连接新服务器")} className="hb-server-add" onClick={() => setConnectOpen(true)} />
+          <IconButton icon="plus-outline" label={t("连接新服务器")} className="sp-server-add" onClick={() => setConnectOpen(true)} />
         </div>
 
-        <div className="hb-views">
+        <div className="sp-views">
           {active !== null && <PolicyMenu api={api} connectionId={active.connectionId} sessionId={sessionId} />}
-          <TerminalAppearanceButton className="hb-iconbtn" />
+          <TerminalAppearanceButton className="sp-iconbtn" />
         </div>
       </div>
 
       <Tabs ariaLabel={t("工作区视图")} value={view} onChange={setView} items={tabs} />
 
       {ui.error !== null && ui.error !== undefined && (
-        <div className="hb-banner">
-          <ErrorNote action={<IconButton icon="close-outline" label={t("关闭")} size="sm" onClick={() => harborUiSetError(null)} />}>
+        <div className="sp-banner">
+          <ErrorNote action={<IconButton icon="close-outline" label={t("关闭")} size="sm" onClick={() => sshPanelUiSetError(null)} />}>
             {ui.error}
           </ErrorNote>
         </div>
  )}
 
       {batchTask === null && pendingBatchCount > 0 && (
-        <div className="hb-banner">
+        <div className="sp-banner">
           <button
             type="button"
-            className="hb-notice hb-notice--action"
+            className="sp-notice sp-notice--action"
             onClick={async () => {
               try {
                 const { tasks } = await api.batchTaskList();
@@ -528,8 +528,8 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
         </div>
  )}
 
-      <div className="hb-body">
-        <div className="hb-pane" style={{ display: view === "terminal" ? "flex" : "none" }}>
+      <div className="sp-body">
+        <div className="sp-pane" style={{ display: view === "terminal" ? "flex" : "none" }}>
           <PaneBoundary resetKey={boundaryKey}>
             {paneConnections.length === 0 ? (
               <EmptyState
@@ -545,7 +545,7 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
                 return (
                   <div
                     key={connection.connectionId}
-                    className="hb-pane"
+                    className="sp-pane"
                     style={{ display: isActive ? "flex" : "none" }}
                     onMouseDown={() => bindAgent(connection.connectionId)}
                   >
@@ -570,7 +570,7 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
 
         {active !== null && (
           <>
-            <div className="hb-pane" style={{ display: view === "monitor" ? "flex" : "none" }}>
+            <div className="sp-pane" style={{ display: view === "monitor" ? "flex" : "none" }}>
               <PaneBoundary resetKey={boundaryKey}>
                 <MonitorPane
                   api={api}
@@ -581,14 +581,14 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
                 />
               </PaneBoundary>
             </div>
-            <div className="hb-pane" style={{ display: view === "files" ? "flex" : "none" }}>
+            <div className="sp-pane" style={{ display: view === "files" ? "flex" : "none" }}>
               <PaneBoundary resetKey={boundaryKey}>
                 {/* The pane owns per-server state (listing, cwd, selection,
                     editor). Keying it by the connection makes a switch a
                     remount: a response from server A can never land in the
                     pane that now shows server B, and a row action can never
                     combine B's connection with A's path. */}
-                <HarborFiles
+                <SshPanelFiles
                   key={active.connectionId}
                   api={api}
                   connection={active}
@@ -600,7 +600,7 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
               </PaneBoundary>
             </div>
             {features.showTunnels !== false && (
-              <div className="hb-pane" style={{ display: view === "tunnels" ? "flex" : "none" }}>
+              <div className="sp-pane" style={{ display: view === "tunnels" ? "flex" : "none" }}>
                 <PaneBoundary resetKey={boundaryKey}><TunnelsPane api={api} connectionId={active.connectionId} active={view === "tunnels"} /></PaneBoundary>
               </div>
  )}
@@ -608,7 +608,7 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
  )}
 
         {features.showSnippets !== false && (
-          <div className="hb-pane" style={{ display: view === "snippets" ? "flex" : "none" }}>
+          <div className="sp-pane" style={{ display: view === "snippets" ? "flex" : "none" }}>
             <PaneBoundary resetKey={boundaryKey}>
               <SnippetsView
                 api={api}
@@ -624,7 +624,7 @@ export function HarborPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW
  )}
 
         {features.showLogs !== false && (
-          <div className="hb-pane" style={{ display: view === "logs" ? "flex" : "none" }}>
+          <div className="sp-pane" style={{ display: view === "logs" ? "flex" : "none" }}>
             <PaneBoundary resetKey={boundaryKey}><LogsPane api={api} /></PaneBoundary>
           </div>
  )}

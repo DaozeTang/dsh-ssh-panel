@@ -27,8 +27,8 @@ const lines = script.split("\n");
 // ── the wire format ────────────────────────────────────────────────────────
 assert.equal(script.includes(String.fromCharCode(39)), false,
   "no single quote may appear: the whole script is wrapped in sh -c '...'");
-assert.match(lines[0], /__DSH_HARBOR_ID_V1__/, "the marker opens the run");
-assert.match(lines.at(-1), /__DSH_HARBOR_ID_END__/, "the end marker closes it");
+assert.match(lines[0], /__DSH_SSH_PANEL_ID_V1__/, "the marker opens the run");
+assert.match(lines.at(-1), /__DSH_SSH_PANEL_ID_END__/, "the end marker closes it");
 assert.match(buildIdentityCommand(), /^sh -c '/, "the command is shell-family agnostic");
 assert.equal(buildLoginPathCommand("/bin/bash"), "'/bin/bash' -lc 'printf %s \"$PATH\"'",
   "the login PATH is asked of the login shell, with the inner script kept literal");

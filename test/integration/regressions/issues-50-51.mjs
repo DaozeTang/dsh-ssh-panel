@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateJsonSchemaValue } from "@deepseek-ai/dsh-tools";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { registerSessionLogTools } from "../../../src/host/tools/session-log.js";
 import { registerSftpTools } from "../../../src/host/tools/sftp.js";
 
@@ -28,7 +28,7 @@ test("session log read and search return redacted strings matching their schemas
 });
 
 test("approved SFTP delete binds the active connection when id is omitted", async () => {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.connections = new Map([["c1", { id: "c1", host: "example" }]]);
   service.activeConnectionId = "c1";
   service.sessionDirectoryOf = () => "";
@@ -44,7 +44,7 @@ test("approved SFTP delete binds the active connection when id is omitted", asyn
 });
 
 test("bound workspace resolves the record id rather than a missing connectionId", async () => {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.sessionDirectoryOf = () => "/work";
   service.remoteBindingFor = () => ({ record: { workspacePath: "/work", remotePath: "/srv", profileId: "p" }, relative: "" });
   service.requireRemoteWorkspaceConnection = async () => ({ id: "bound" });
@@ -54,7 +54,7 @@ test("bound workspace resolves the record id rather than a missing connectionId"
 });
 
 test("approved Windows deletion uses reversible SFTP move, never POSIX shell", async () => {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   const connection = { id: "c1", host: "example", loginShell: "cmd" };
   service.connections = new Map([["c1", connection]]);
   service.activeConnectionId = "c1";
@@ -70,7 +70,7 @@ test("approved Windows deletion uses reversible SFTP move, never POSIX shell", a
 });
 
 test("SFTP trash move supports Windows-style SFTP home paths and refuses unsafe targets", async () => {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   const conn = { id: "c1" }; service.connections = new Map([["c1", conn]]); service.activeConnectionId = "c1";
   let rename;
   const sftp = {
@@ -99,7 +99,7 @@ test("SFTP trash move supports Windows-style SFTP home paths and refuses unsafe 
 });
 
 test("approval cannot be reused if the active server changes before execution", async () => {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.connections = new Map([["one", { id: "one", host: "one" }], ["two", { id: "two", host: "two" }]]);
   service.activeConnectionId = "one"; service.sessionDirectoryOf = () => ""; service.remoteBindingFor = () => undefined;
   let ran = false; service.runPreparedExec = async () => { ran = true; throw new Error("must not run"); };
@@ -111,7 +111,7 @@ test("approval cannot be reused if the active server changes before execution", 
 });
 
 test("unresponsive SFTP requests time out without reporting an uncertain rename as failed", async () => {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = { sftpOperationTimeoutMs: 20 };
   service.connections = new Map([["c", { id: "c" }]]); service.activeConnectionId = "c";
   const sftp = { realpath(_path, _cb) {} };

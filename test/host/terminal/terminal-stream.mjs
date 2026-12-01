@@ -2,11 +2,11 @@
 // keepalive heartbeat, exit termination, abort cleanup, and per-listener
 // isolation. Uses the prototype stub — no ssh2 transport.
 import assert from "node:assert/strict";
-import HarborService from "../../../src/index.js";
+import SshPanelService from "../../../src/index.js";
 import { createTerminalOutput } from "../../../src/host/terminal/output.js";
 
 function makeService(heartbeatMs = 40) {
-  const service = Object.create(HarborService.prototype);
+  const service = Object.create(SshPanelService.prototype);
   service.config = { streamHeartbeatMs: heartbeatMs };
   service.connections = new Map();
   service.sessions = new Map();

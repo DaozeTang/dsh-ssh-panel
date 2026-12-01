@@ -94,7 +94,7 @@ export const profileSaveRequestSchema = profileMetadataSchema.extend({
   loginCommand: loginCommandSchema.nullable().optional(),
   // Execution policy override for this resource (null = follow the global
   // setting). Only the tier travels here; the custom tier's released-category
-  // set stays a single global list in harbor_settings.
+  // set stays a single global list in ssh_panel_settings.
   execPolicy: execPolicyModeSchema.nullable().optional()
 });
 
