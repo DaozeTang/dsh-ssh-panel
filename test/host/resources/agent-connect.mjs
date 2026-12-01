@@ -144,8 +144,8 @@ function connection(id, overrides = {}) {
 
 // ── the switch round-trips through the settings table ───────────────────────
 {
-  const service = makeService();
-  assert.equal((await service.agentSettingsGet()).value.agentAutoConnect, false, "default off");
+  const service = makeService({ agentAutoConnect: false });
+  assert.equal((await service.agentSettingsGet()).value.agentAutoConnect, false);
   const saved = await service.agentSettingsSave({ agentAutoConnect: true });
   assert.equal(saved.ok, true);
   assert.equal(saved.value.agentAutoConnect, true);

@@ -178,7 +178,7 @@ export function normalizeDefaultUsername(value) {
  */
 export function loadSettingsRecord(record = {}) {
   return {
-    agentAutoConnect: record.agentAutoConnect === true,
+    agentAutoConnect: record.agentAutoConnect === undefined || record.agentAutoConnect === true,
     language: record.language === "zh" || record.language === "en" ? record.language : null,
     autoApplySystemLanguage: record.autoApplySystemLanguage !== false,
     // normalizePolicy hardens the tier (unknown values land on standard) and

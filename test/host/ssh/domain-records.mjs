@@ -173,15 +173,17 @@ function makeService({ credentials }) {
   assert.equal(first.names.filter((name) => name.startsWith("tunnel_")).length, 3);
   assert.equal(first.names.filter((name) => name.startsWith("ssh_session_log_")).length, 3);
   assert.equal(first.names.some((name) => name.startsWith("db_")), false, "the SSH-only build registers no database tools");
-  await first.service.agentSettingsSave({ agentAutoConnect: true });
+  assert.equal((await first.service.agentSettingsGet()).value.agentAutoConnect, true, "enabled on first boot");
+  await first.service.agentSettingsSave({ agentAutoConnect: false });
   const changed = await first.service.agentSettingsSave({ features: { tunnelTools: false, showSnippets: false } });
-  assert.equal(changed.value.agentAutoConnect, true);
+  assert.equal(changed.value.agentAutoConnect, false);
   assert.equal(changed.value.toolRestartRequired, true);
   assert.equal(changed.value.features.showSnippets, false);
   assert.equal(changed.value.features.showTunnels, true);
   settingsDomainSpec.tables.settings.valueSchema.parse(settings.get("main"));
 
   const restarted = await start();
+  assert.equal((await restarted.service.agentSettingsGet()).value.agentAutoConnect, false, "an explicit opt-out survives restart");
   assert.equal(restarted.names.some((name) => name.startsWith("tunnel_")), false);
   assert.ok(restarted.names.includes("ssh_exec"));
   assert.equal((await restarted.service.agentSettingsGet()).value.toolRestartRequired, false);

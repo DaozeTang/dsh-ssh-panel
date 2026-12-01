@@ -71,7 +71,7 @@ export class SshPanelServiceBase extends TypertRemoteService {
   /**
    * Agent auto-connect switch: when true the agent may connect
    * saved SSH resources itself (ssh_connect_profile, and ssh_list shows the
-   * saved resources). Persisted in ssh_panel_settings; default OFF.
+   * saved resources). Keep it off until the stored preference is read.
    */
   agentAutoConnect = false;
   /**
@@ -134,8 +134,7 @@ export class SshPanelServiceBase extends TypertRemoteService {
     const settingsDomain = await this.ctx.storageDomain.open(settingsDomainSpec);
     this.settingsTable = settingsDomain.table("settings");
     this.ctx.effect(() => () => settingsDomain.close(), "ssh-panel: settings domain close");
-    // Load the persisted operator switch; a missing row (first boot) keeps the
-    // safe default off, and a read failure must not block service startup.
+    // A missing row or switch uses the default (auto-connect on).
     try {
       const settingsRecord = this.settingsTable.get(SETTINGS_ROW_ID) ?? {};
       const loaded = loadSettingsRecord(settingsRecord);
@@ -168,9 +167,7 @@ export class SshPanelServiceBase extends TypertRemoteService {
       // until then it is the best-known host language.
       if (this.language !== null) setLanguage(this.language);
     } catch (error) {
-      // Keep booting on the safe defaults (auto-connect off, standard policy),
-      // but never silently: an unreadable settings record used to look exactly
-      // like "my settings were reset", with nothing written anywhere to explain it.
+      // An unreadable settings record leaves auto-connect off.
       this.log(`SSH panel settings could not be loaded, using defaults: ${error?.message ?? error}`);
     }
     const workspaceDomain = await this.ctx.storageDomain.open(remoteWorkspaceDomainSpec);
