@@ -8,6 +8,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { Button, Icon, IconButton, cx } from "./primitives.jsx";
 import { enterDialog, isTopDialog, leaveDialog, nextDialogOrder } from "../dialog-stack.js";
+import { writeClipboard } from "./clipboard.js";
 import { t } from "../../../i18n/core.js";
 
 const { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } = React;
@@ -381,16 +382,13 @@ export function ToastHost() {
 /**
  * Copy text, optionally announcing it. The caller owns the wording — this kit
  * carries no user-facing copy of its own, so every string stays translatable
- * at its call site.
+ * at its call site. Writing goes through ./clipboard.js, which keeps the
+ * textarea fallback for installs without a secure context.
  */
 export function useCopy() {
   return useCallback(async (text, message) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      if (message !== undefined) toast(message);
-      return true;
-    } catch {
-      return false;
-    }
+    if (!(await writeClipboard(text))) return false;
+    if (message !== undefined) toast(message);
+    return true;
   }, []);
 }

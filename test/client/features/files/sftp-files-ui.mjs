@@ -125,6 +125,10 @@ assert.equal(MAX_EDITABLE_BYTES, 10 * 1024 * 1024);
     [/onDrop=\{[\s\S]{0,260}upload\(files\)/, "dropping files uploads them through the existing path", files],
     [/visibleEntries = entries === null \? null : filterEntries\(entries, filter\)/, "the filter narrows the rendered listing", files],
     [/openEditor\(entry\)/, "file rows offer the editor", rowMenu],
+    [/const copy = useCopy\(\)/, "copying goes through the kit clipboard helper (secure context + textarea fallback)", files],
+    [/onCopyPath=\{copyPath\}/, "the row menu copies through the pane's handler", files],
+    [/joinPath\(cwd, entry\.name\)/, "the copied path is the entry's absolute remote path", files],
+    [/\{t\("复制完整路径"\)\}/, "the copy action is a translatable menu item", rowMenu],
     [/api\.sftpReadFile\(connectionId, path, MAX_EDITABLE_BYTES \+ 1\)/, "the editor reads with the size cap as its bound", editorHook],
     [/encodeEditableText\(editing\.text\)/, "saving writes the editor text as UTF-8 bytes", editorHook],
     [/sftpEditorSave\(connectionId, editing\.path, editing\.originalBytes, replacement\)/, "saving checks the original bytes", editorHook],
@@ -191,12 +195,49 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
     await act(async () => [...document.querySelectorAll('[role="dialog"] button')].find((button) => button.textContent === "保留两份").click());
     assert.deepEqual(uploaded, [["/docs/a (1).txt", false], ["/docs/b (1).txt", false], ["/docs/new.txt", false]]);
     assert.equal(document.querySelector('[role="dialog"]'), null);
+
+    // ── the row menu copies the entry's absolute remote path ──────────────
+    // The anchored menu waits one frame before focusing its first item, and
+    // jsdom only provides rAF on a visual window.
+    globalThis.requestAnimationFrame = (callback) => setTimeout(callback, 0);
+    globalThis.cancelAnimationFrame = (handle) => clearTimeout(handle);
+    const copied = [];
+    Object.defineProperty(dom.window.navigator, "clipboard", {
+      value: { writeText: async (text) => { copied.push(text); } },
+      configurable: true
+    });
+    const moreButton = (name) => [...document.querySelectorAll('[aria-label^="更多操作"]')]
+      .find((button) => button.getAttribute("aria-label").endsWith(`：${name}`));
+    const menuItem = (label) => [...document.querySelectorAll('[role="menuitem"]')]
+      .find((button) => button.textContent === label);
+
+    await act(async () => moreButton("docs").click());
+    await act(async () => menuItem("进入此目录").click());
+    assert.match(document.body.textContent, /a\.txt/, "the opened directory is listed");
+
+    await act(async () => moreButton("a.txt").click());
+    await act(async () => menuItem("复制完整路径").click());
+    assert.deepEqual(copied, ["/docs/a.txt"], "the copied text is the remote absolute path, not the name alone");
+    assert.equal(document.querySelector('[role="menu"]'), null, "choosing the action closes the menu");
+
+    // A refused clipboard must land in the pane's error note with the path, so
+    // the operator can still copy it by hand from the listing.
+    Object.defineProperty(dom.window.navigator, "clipboard", {
+      value: { writeText: async () => { throw new Error("denied"); } },
+      configurable: true
+    });
+    dom.window.document.execCommand = () => { throw new Error("not implemented"); };
+    await act(async () => moreButton("a.txt").click());
+    await act(async () => menuItem("复制完整路径").click());
+    assert.match(document.querySelector(".hb-error").textContent, /无法复制到剪贴板，请手动复制：\/docs\/a\.txt/);
   } finally {
     if (root) await act(async () => root.unmount());
     dom.window.close();
     rmSync(temp, { recursive: true, force: true });
     delete globalThis.window;
     delete globalThis.document;
+    delete globalThis.requestAnimationFrame;
+    delete globalThis.cancelAnimationFrame;
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
     if (previousNavigator) Object.defineProperty(globalThis, "navigator", previousNavigator);
     else delete globalThis.navigator;

@@ -21,7 +21,7 @@
  *   interrupted transfer never leaves a half-written file in the user's folder.
  */
 import * as React from "react";
-import { ErrorNote, IconButton, confirmAction } from "../../ui/kit.jsx";
+import { ErrorNote, IconButton, confirmAction, useCopy } from "../../ui/kit.jsx";
 import { filterEntries } from "./file-editor.js";
 import { favoritesKey, readFavorites, toggleFavorite, writeFavorites } from "./sftp-favorites.js";
 import { compareEntries } from "./entries.js";
@@ -77,6 +77,7 @@ export function HarborFiles({ api, connection, connectionId, active = true, onCd
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef(null);
   const dirInputRef = useRef(null);
+  const copy = useCopy();
 
   const {
     cwd, entries, selected, setSelected, listError, transferMode, setTransferMode, scpReason, setScpReason,
@@ -205,7 +206,16 @@ export function HarborFiles({ api, connection, connectionId, active = true, onCd
   const openRowMenu = (event, entry) => {
     rowMenuAnchor.current = event.currentTarget;
     setSelected(entry);
-    setRowMenu(entry);
+    // The path is fixed when the menu opens: a listing refresh underneath an
+    // open menu (a transfer finishing) would otherwise change what the copy
+    // action means, and the operator would get a path this row never showed.
+    setRowMenu({ entry, path: joinPath(cwd, entry.name) });
+  };
+  const copyPath = async (path) => {
+    if (await copy(path, t(`已复制：${path}`))) return;
+    // Nothing is selectable in the listing, so the note carries the path the
+    // operator can still copy by hand.
+    setError(t(`无法复制到剪贴板，请手动复制：${path}`));
   };
   const startRename = (entry) => {
     setSelected(entry);
@@ -327,13 +337,15 @@ export function HarborFiles({ api, connection, connectionId, active = true, onCd
       </div>
 
       <FileRowMenu
-        entry={rowMenu}
+        entry={rowMenu?.entry ?? null}
+        path={rowMenu?.path ?? null}
         anchorRef={rowMenuAnchor}
         cwd={cwd}
         busy={busy}
         onCd={onCd}
         onEnterDirectory={openEntry}
         onDownload={download}
+        onCopyPath={copyPath}
         openEditor={openEditor}
         onRename={startRename}
         onDelete={doDelete}

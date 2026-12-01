@@ -48,7 +48,7 @@ Reaching a remote machine usually takes three windows: a terminal, an SFTP clien
 
 ### Files
 - SFTP browsing, uploads (drag and drop, directory merge), streamed downloads, rename, deletion confirmed in the panel (agent deletes through `ssh_exec` / `sftp_delete` go through recoverable remote trash), and a text editor that verifies the original content before saving and never leaves a backup file on the remote host.
-- Remote search of the current directory, favourite paths, cancellable transfers that leave the target file intact when they fail, and "open this directory in the terminal" to put the terminal on the same cwd.
+- Remote search of the current directory, favourite paths, cancellable transfers that leave the target file intact when they fail, "open this directory in the terminal" to put the terminal on the same cwd, and "copy full path" in the row menu to put the entry's absolute remote path on the clipboard.
 
 ### Port forwarding
 - Local, remote and dynamic SOCKS5 forwarding, with live bound ports and connection counts, stoppable at any time.

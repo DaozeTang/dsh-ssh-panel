@@ -1,8 +1,8 @@
 /**
  * The per-entry actions menu (⋯ on a row).
  *
- * Presentational: the anchor element and the open entry live with the listing,
- * the actions with the pane.
+ * Presentational: the anchor element, the open entry and the path it showed
+ * when the menu opened live with the listing, the actions with the pane.
  */
 import * as React from "react";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "../../ui/kit.jsx";
@@ -10,7 +10,7 @@ import { joinPath } from "./path-utils.js";
 import { t } from "../../../i18n/core.js";
 
 export function FileRowMenu({
-  entry, anchorRef, cwd, busy, onCd, onEnterDirectory, onDownload, openEditor, onRename, onDelete, onClose
+  entry, path, anchorRef, cwd, busy, onCd, onEnterDirectory, onDownload, onCopyPath, openEditor, onRename, onDelete, onClose
 }) {
   if (entry === null) return null;
   return (
@@ -36,6 +36,9 @@ export function FileRowMenu({
           {t("在文本编辑器中打开（上限 10 MB）")}
         </MenuItem>
       )}
+      <MenuItem icon="copy-outline" disabled={path === null || path === undefined} onSelect={() => { onClose(); void onCopyPath(path); }}>
+        {t("复制完整路径")}
+      </MenuItem>
       <MenuSeparator />
       <MenuItem icon="list-pen-outline" onSelect={() => { onClose(); onRename(entry); }}>
         {t("改名")}
