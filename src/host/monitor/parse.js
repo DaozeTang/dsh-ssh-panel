@@ -9,6 +9,8 @@
  * how a newer script can talk to an older parser.
  */
 
+import { parseAddressSections } from "./addresses.js";
+
 /** Pseudo filesystems that are never worth a row in the disk list. */
 const PSEUDO_DEVICES = new Set([
   "tmpfs", "devtmpfs", "devfs", "udev", "shm", "overlay", "overlayfs", "none",
@@ -302,7 +304,9 @@ export function parseProbe(stdout) {
   const diskstats = sections.has("diskstats") ? parseDiskstats(lines("diskstats")) : null;
   const procs = sections.has("procs") ? parsePs(lines("procs")) : null;
   return {
-    complete: sections.has("end"),
+    complete: sections.has("end") || sections.has("metricsend"),
+    platform: parseMetaLines(lines("platform")).sysname,
+    bootId: lines("boot").find((line) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(line)) ?? null,
     present: new Set(sections.keys()),
     meta: sections.has("meta") ? parseMetaLines(lines("meta")) : null,
     cpu,
@@ -310,6 +314,7 @@ export function parseProbe(stdout) {
     load,
     uptimeSeconds: parseUptime(lines("uptime")),
     net: parseNetDev(lines("net")),
+    addresses: parseAddressSections(sections),
     gpu: parseNvidiaSmi(lines("gpu")),
     procs,
     df,

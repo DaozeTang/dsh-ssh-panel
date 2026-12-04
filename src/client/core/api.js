@@ -152,6 +152,10 @@ export class SshPanelApi {
     return this.call("systemStats", refresh === true ? { connectionId, refresh: true } : { connectionId });
   }
 
+  detectPublicEgress(connectionId, networkTransportId) {
+    return this.call("detectPublicEgress", { connectionId, networkTransportId });
+  }
+
   execPolicyGet(connectionId, sessionId) {
     const request = connectionId ? { connectionId } : {};
     return this.call("execPolicyGet", sessionId === undefined ? request : { ...request, sessionId });

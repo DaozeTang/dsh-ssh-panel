@@ -904,6 +904,7 @@ export const withConnections = (Base) => class extends Base {
     conn.ownerIndex = new Map();
     this.closeConnectionTunnels(conn);
     this.connections.delete(request.connectionId);
+    this.monitorStates?.delete(request.connectionId);
     this.forgetActiveConnection(request.connectionId);
     try { conn.client.end(); } catch {}
     for (const hop of conn.hops ?? []) { try { hop.end(); } catch {} }

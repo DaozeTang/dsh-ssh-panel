@@ -20,7 +20,7 @@ installStyles();
 sshPanelUiSetFeatures({ showMonitor: true, showTunnels: true, showSnippets: true, showLogs: true });
 
 const params = new URLSearchParams(location.search);
-const api = createMockApi({ unsupported: params.has("unsupported") });
+const api = createMockApi({ unsupported: params.has("unsupported"), publicInterface: params.has("public-interface") });
 const view = params.get("view");
 
 function Frame({ title, height = 560, width = "auto", children }) {

@@ -13,42 +13,80 @@ import { buildProbeCommand, buildProbeScript } from "../../../src/host/monitor/p
 import {
   parseProbe, parseCpuLines, parseMeminfo, parseDf, parseDiskstats, parseNvidiaSmi, parsePs, parseNetDev
 } from "../../../src/host/monitor/parse.js";
+import { classifyIp } from "../../../src/host/monitor/addresses.js";
 import { buildSample, diskIoRate, finite } from "../../../src/host/monitor/sample.js";
 import { systemStatsResultSchema } from "../../../src/rpc/schemas.js";
 
 const INTERPOLATION = "$" + "{";
 
-// ── the wire command is inert ───────────────────────────────────────────────
+// Every job uses a fixed command, has its own complete frame, and carries
+// only the data it owns. In particular no optional shell command can run
+// before the base sentinel.
 {
-  const script = buildProbeScript({ slow: true });
-  assert.equal(script.includes("'"), false, "the script never contains a single quote, so sh -c needs no escaping");
-  assert.equal(script.includes(INTERPOLATION), false, "the script contains no template interpolation: nothing can be spliced in");
-  assert.equal(script.includes("$("), true, "it does use command substitution, which is not interpolation");
-  const command = buildProbeCommand({ slow: true });
-  assert.match(command, /^sh -c '/, "the command rides inside sh -c single quotes");
-  assert.match(command, /'$/, "and closes them");
-  for (const marker of ["#meta", "#cpu", "#mem", "#load", "#uptime", "#net", "#gpu", "#procs", "#df", "#diskstats", "#end"]) {
-    assert.ok(script.includes("echo \"" + marker + "\""), "the slow script announces " + marker);
+  for (const [kind, marker] of Object.entries({ base: "cpu", identity: "meta", gpu: "gpu", processes: "procs",
+    disks: "df", diskIo: "diskstats", addresses: "addressesjson" })) {
+    const script = buildProbeScript(kind);
+    assert.equal(script.includes("'"), false);
+    assert.equal(script.includes(INTERPOLATION), false);
+    assert.match(buildProbeCommand(kind), /^sh -c '[\s\S]+'$/);
+    assert.ok(script.startsWith(`echo "#probe-${kind}"\n`));
+    assert.ok(script.includes(`echo "#${marker}"`));
+    assert.ok(script.endsWith("echo \"#end\"\n"));
   }
-  // WHO the session is, from the same section as WHERE it is. Both lines are a
-  // plain printf plus one substitution, so they add no single quote and no
-  // template syntax to the sh -c body the tests above pin.
-  assert.ok(script.includes("printf \"user=%s\\n\" \"$(id -un 2>/dev/null)\""),
-    "the inventory asks for the remote login name (id -un resolves the passwd name, not the local account)");
-  assert.ok(script.includes("printf \"home=%s\\n\" \"$HOME\""), "and for that account's home directory");
-  // ps prints in pid order, so a cap before the sort kept the 200 lowest pids
-  // and the parser then ranked those: on a host with more processes than the
-  // cap, the busiest one (usually a recent, high-pid process) was never seen.
-  const procs = script.split("\n").find((line) => line.startsWith("ps -e"));
-  assert.ok(procs !== undefined, "the fast tick reads the process table");
-  assert.ok(procs.includes("sort -k2,2rn"), "processes are ordered by cpu on the server: " + procs);
-  assert.ok(procs.indexOf("sort") < procs.indexOf("head"), "the cap applies to the sorted list, not before it");
-  assert.equal(procs.includes("'"), false, "the sort adds no single quote");
+  assert.throws(() => buildProbeCommand("not a category"), RangeError);
+  const base = buildProbeScript();
+  for (const marker of ["#platform", "#boot", "#cpu", "#mem", "#load", "#uptime", "#net"]) assert.ok(base.includes(marker));
+  assert.doesNotMatch(base, /nvidia-smi|(^|\s)df -P|ps -e|#diskstats|#meta|ip -j/m);
+  assert.doesNotMatch(buildProbeScript("diskIo"), /df -P/);
+  assert.match(buildProbeScript("disks"), /probe_run df -P/);
+  assert.match(buildProbeScript("gpu"), /probe_run nvidia-smi/);
+  const identity = buildProbeScript("identity");
+  assert.ok(identity.includes("$(id -un 2>/dev/null)"));
+  assert.ok(identity.includes("$HOME"));
+  const procs = buildProbeScript("processes").split("\n").find((line) => line.includes("ps -e"));
+  assert.match(procs, /ps -e.*sort -k2,2rn.*head -n 200/);
+}
 
-  const fast = buildProbeScript();
-  assert.equal(fast.includes("#meta"), false, "the fast tick does not pay for the inventory");
-  assert.equal(fast.includes("#df"), false, "the fast tick does not pay for the mount table (it can block on NFS)");
-  assert.ok(fast.includes("#end"), "both cadences end with the same terminator");
+// ── interface inventory is separate from counters and uses fixed local reads ──
+{
+  const command = buildProbeCommand("addresses");
+  assert.ok(command.includes("ip -j -details address show"));
+  assert.ok(command.includes("ip -o address show"));
+  assert.ok(command.includes("head -c 8192"));
+  assert.doesNotMatch(command, /#net|#metricsend|df -P/);
+  const addr = (family, local, prefixlen) => ({ family, local, prefixlen, scope: "global" });
+  const fixtures = [
+    { ifname: "lo", flags: ["LOOPBACK"], addr_info: [addr("inet", "127.0.0.1", 8)] },
+    { ifname: "alt0", addr_info: [addr("inet", "10.10.20.1", 24)] },
+    { ifname: "eth0", addr_info: [addr("inet", "192.168.0.4", 24), addr("inet6", "2600::2", 64), addr("inet6", "fe80::2", 64)] },
+    { ifname: "docker0", addr_info: [addr("inet", "172.17.0.1", 16)] },
+    { ifname: "tailscale0", addr_info: [addr("inet", "100.103.0.1", 32), addr("inet6", "fd7a:115c:a1e0::1", 128)] },
+    { ifname: "shared0", addr_info: [addr("inet", "100.65.0.1", 32)] }
+  ];
+  const parsed = parseProbe(["#metricsend", "#routesfour", "default dev eth0 metric 10", "default dev alt0 metric 20",
+    "#routessix", "default dev eth0 metric 10", "#addressesjson", JSON.stringify(fixtures), "#addressesjsonok", "#end"].join("\n"));
+  assert.deepEqual(parsed.addresses.slice(0, 2).map((row) => [row.address, row.family, row.kind]),
+    [["192.168.0.4", 4, "private"], ["2600::2", 6, "public"]]);
+  const kinds = Object.fromEntries(parsed.addresses.map((row) => [row.address, row.kind]));
+  assert.equal(kinds["100.103.0.1"], "tailscale");
+  assert.equal(kinds["fd7a:115c:a1e0::1"], "tailscale");
+  assert.equal(kinds["100.65.0.1"], "shared");
+  assert.equal(kinds["172.17.0.1"], "virtual");
+  assert.equal(kinds["fe80::2"], "link-local");
+  assert.equal(kinds["127.0.0.1"], undefined);
+  const oldIp = parseProbe(["#addressestext", "3: eth0@if12    inet 10.0.0.5/24 brd 10.0.0.255 scope global eth0",
+    "5: tun0    inet 10.0.1.2 peer 10.0.1.1/32 scope global tun0", "#addressestextok", "#end"].join("\n"));
+  assert.deepEqual(oldIp.addresses.map((row) => [row.interface, row.prefixLength, row.kind]),
+    [["eth0", 24, "private"], ["tun0", 32, "virtual"]]);
+  assert.equal(parseProbe("#metricsend\n#addressesjson\n[]\n").addresses, null, "incomplete address tail is not an empty inventory");
+  assert.equal(parseProbe("#metricsend\n#addressesjson\nnot json\n#addressesjsonok\n#end\n").addresses, null);
+  assert.deepEqual(parseProbe("#metricsend\n#addressesjson\n[]\n#addressesjsonok\n#end\n").addresses, []);
+  assert.equal(parseProbe("#metricsend\n#addressesjson\n").complete, true, "metrics complete before optional tail");
+  for (const [address, kind] of [["8.8.8.8", "public"], ["172.31.255.254", "private"],
+    ["100.127.255.254", "shared"], ["169.254.1.2", "link-local"], ["192.0.2.1", "special"],
+    ["::ffff:8.8.8.8", "special"], ["fe80::1%eth0", null], ["8.8.8.8/24", null], ["not-an-address", null]]) {
+    assert.equal(classifyIp(address), kind, address);
+  }
 }
 
 // ── fixtures: a normal Linux host ───────────────────────────────────────────

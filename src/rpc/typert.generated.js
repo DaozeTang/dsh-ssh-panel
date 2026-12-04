@@ -71,4 +71,5 @@ export const MEMBERS = [
   { kind: "method", name: "batchRun", signature: "async batchRun(request: BatchRunRequest): Promise<BatchRunResult>" },
   { kind: "method", name: "batchCancel", signature: "batchCancel(request: BatchCancelRequest): Promise<BatchCancelResult>" },
   { kind: "method", name: "systemStats", signature: "async systemStats(request: SystemStatsRequest): Promise<SystemStatsResult>" },
+  { kind: "method", name: "detectPublicEgress", signature: "async detectPublicEgress(request: DetectPublicEgressRequest): Promise<DetectPublicEgressResult>" },
 ];

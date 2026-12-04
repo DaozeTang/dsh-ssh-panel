@@ -271,6 +271,18 @@ export function createMockApi(options = {}) {
           { mount: "/var", device: "/dev/nvme0n1p3", totalBytes: 358000000 * k, usedBytes: 120000000 * k, availableBytes: 238000000 * k, usePercent: 34 }
         ],
         diskIo: { readBytesPerSec: 12 * k * k, writeBytesPerSec: 3.1 * k * k },
+        networkTransportId: "d8a571a8-53f9-4f27-aec2-4dbc0bb16217",
+        networkAddresses: {
+          state: "ok",
+          sampledAt: now,
+          addresses: [
+            { address: "10.0.0.12", family: 4, interface: "eth0", prefixLength: 24, kind: "private" },
+            ...(options.publicInterface ? [{ address: "198.51.100.12", family: 4, interface: "eth0", prefixLength: 24, kind: "public" }] : []),
+            { address: "100.64.0.24", family: 4, interface: "tailscale0", prefixLength: 32, kind: "tailscale" },
+            { address: "fd7a:115c:a1e0:0:ffff:1234:5678:9abc", family: 6, interface: "tailscale0", prefixLength: 128, kind: "tailscale" },
+            { address: "172.17.0.1", family: 4, interface: "docker0", prefixLength: 16, kind: "virtual" }
+          ]
+        },
         network: [
           { name: "eth0", rxBytesPerSec: Math.round(1.2 * k * k + wobble * 8000), txBytesPerSec: 86 * k, rxTotalBytes: 987654321, txTotalBytes: 123456789 },
           { name: "docker0", rxBytesPerSec: 12400, txBytesPerSec: 9800, rxTotalBytes: 45678901, txTotalBytes: 12345678 }
@@ -290,6 +302,11 @@ export function createMockApi(options = {}) {
         warnings: []
       };
     },
+
+    // Offline fixture. No external request is made by the preview.
+    detectPublicEgress: async (_connectionId, networkTransportId) => ({
+      address: "203.0.113.42", family: 4, checkedAt: new Date().toISOString(), networkTransportId
+    }),
 
     listKnownHosts: async () => ({ hosts: [{ host: "10.0.0.12", port: 22, algorithm: "ssh-ed25519", fingerprint: "SHA256:9f2c7be1c0d9f1a2b8e4d6c3a1f0e9d8c7b6a5", firstSeenAt: now, lastSeenAt: now }] }),
     forgetHostKey: async () => ({ forgotten: true }),

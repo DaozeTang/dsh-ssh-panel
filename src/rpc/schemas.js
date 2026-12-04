@@ -143,6 +143,8 @@ export {
 } from "./schemas/settings.js";
 
 export {
+  detectPublicEgressRequestSchema,
+  detectPublicEgressResultSchema,
   systemStatsRequestSchema,
   systemStatsResultSchema,
 } from "./schemas/monitor.js";

@@ -64,6 +64,25 @@ export function renderStatusText(value) {
     return "System status is unavailable on this host: " + why + ".";
   }
   const lines = [];
+  const base = value.sections?.base;
+  const freshness = base?.state === "stale" ? "stale" : value.freshness;
+  if (freshness === "stale" || freshness === "partial") {
+    const confirmed = base ? base.sampledAt : value.sampledAt;
+    const status = freshness === "stale" ? "Stale status: showing the last confirmed snapshot"
+      : "Partial status: not all metrics are up to date";
+    const reason = freshness === "stale" && base?.reason ? " (" + base.reason + ")" : "";
+    lines.push(status + reason + (confirmed ? "; base confirmed at " + confirmed : ""));
+    if (freshness === "stale" && base?.retryAt) lines.push("next retry: " + base.retryAt);
+  }
+  for (const [key, label] of [["identity", "host identity"], ["gpu", "gpu"], ["processes", "processes"],
+    ["disks", "disks"], ["diskIo", "disk io"]]) {
+    const section = value.sections?.[key];
+    if (!section || section.state === "fresh") continue;
+    const reason = section.reason ? " (" + section.reason + ")" : "";
+    const at = section.sampledAt ? "; last confirmed at " + section.sampledAt : "";
+    const retry = section.reason !== "not-supported" && section.retryAt ? "; retry available at " + section.retryAt : "";
+    lines.push(label + ": " + section.state + reason + at + retry);
+  }
   const host = value.host ?? {};
   // The account the server granted, when the connection's identity probe has
   // run: "which machine" without "which user on it" is half an answer.
@@ -76,7 +95,7 @@ export function renderStatusText(value) {
 
   if (value.cpu !== undefined) {
     const cores = value.cpu.cores !== null && value.cpu.cores !== undefined ? " (" + value.cpu.cores + " cores)" : "";
-    const load = value.cpu.load !== null ? ", load " + value.cpu.load.map((n) => n.toFixed(2)).join("/") : "";
+    const load = Array.isArray(value.cpu.load) ? ", load " + value.cpu.load.map((n) => n.toFixed(2)).join("/") : "";
     lines.push("cpu: " + percent(value.cpu.usagePercent) + cores + load);
   }
   if (value.memory !== undefined) {
@@ -94,6 +113,8 @@ export function renderStatusText(value) {
   }
   if (value.diskIo !== null && value.diskIo !== undefined) {
     lines.push("disk io: read " + rate(value.diskIo.readBytesPerSec) + ", write " + rate(value.diskIo.writeBytesPerSec));
+  } else if (value.diskIo === null && value.sections?.diskIo?.state === "fresh") {
+    lines.push("disk io: waiting for another sample to calculate rates");
   }
   if (Array.isArray(value.network) && value.network.length > 0) {
     lines.push("network: " + value.network.map((iface) => iface.name + " down " + rate(iface.rxBytesPerSec)
@@ -105,7 +126,7 @@ export function renderStatusText(value) {
       + percent(proc.memPercent, 0) + " mem").join(" · ");
     if (top !== "") lines.push("top by cpu" + total + ": " + top);
   }
-  lines.push("sampled " + value.sampledAt + " in " + value.sampleMs + "ms");
+  if (freshness !== "stale" && freshness !== "partial") lines.push("sampled " + value.sampledAt + " in " + value.sampleMs + "ms");
   return lines.join("\n");
 }
 
@@ -115,7 +136,7 @@ export function registerStatusTools(ctx, service) {
     description: "Read a read-only system status snapshot from an SSH server: CPU usage and load average, memory, NVIDIA GPUs, disk usage and I/O, network throughput, uptime, and the busiest processes. Nothing is written on the remote host and no approval is needed. Use this instead of writing your own df/free/top command when the operator asks how a machine is doing. Omit connection_id to read the current server.",
     parameters: {
       connection_id: { type: "string", description: "Optional. Omit to target the current right-side SSH connection." },
-      refresh: { type: "boolean", description: "Bypass the 1s sample cache and re-read the slow parts (mount table, disk I/O)." }
+      refresh: { type: "boolean", description: "Request fresh CPU, memory and network readings now, and schedule optional metrics without waiting for them." }
     },
     output: {
       schema: { type: "object", additionalProperties: true },
@@ -132,13 +153,26 @@ export function registerStatusTools(ctx, service) {
       } catch {}
       const result = await service.systemStats({ connectionId: selected.connectionId, refresh: args.refresh === true });
       if (!result.ok) throw new Error("ssh_status failed: " + result.error.message);
-      const value = result.value;
+      // Address inventory is panel-only; never put it or the transport ID in
+      // the agent tool result. Do not mutate the shared sampler cache.
+      const value = { ...result.value };
+      delete value.networkAddresses;
+      delete value.networkTransportId;
+      if (value.sections && Object.hasOwn(value.sections, "addresses")) {
+        const { addresses, ...sections } = value.sections;
+        value.sections = sections;
+        // Do not expose partial status when the only degraded section was private.
+        if (value.freshness === "partial" && addresses?.state !== "fresh"
+          && Object.values(sections).every((section) => !section || section.state === "fresh" || section.reason === "not-supported")) {
+          value.freshness = "live";
+        }
+      }
       // Zero extra round trips: the identity is already cached on the
       // connection by ssh_connect / ssh_info. Never probe from a status read.
       const identity = service.cachedIdentity?.(selected.connectionId);
       if (identity !== undefined && identity !== null && identity.probe !== "unsupported") {
         value.session = { user: identity.user, home: identity.home, shell: identity.shell };
-        if (value.host !== undefined && value.host !== null && typeof value.host.user !== "string") value.host.user = identity.user;
+        if (value.host != null && typeof value.host.user !== "string") value.host = { ...value.host, user: identity.user };
       }
       return value;
     }

@@ -24,7 +24,7 @@ export const withExec = (Base) => class extends Base {
    * timeout flag set). Shared by the batch channel (raw) and the agent
    * ssh_exec path (mirrored into the panel terminal).
    */
-  async collectExecOutput(client, command, timeoutMs) {
+  async collectExecOutput(client, command, timeoutMs, outputLimit = this.config.maxCommandOutputBytes, monitor) {
     const budget = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 30000;
     // One budget covers the whole operation: the channel-open round trip and
     // the command itself. ssh2 puts no timer on the exec request, so a peer
@@ -33,6 +33,13 @@ export const withExec = (Base) => class extends Base {
     // the login-shell probe, batch) hung on a promise that could never settle.
     const deadline = Date.now() + budget;
     const state = { exitCode: null, stdout: "", stderr: "", truncated: false, timedOut: false };
+    const openedAt = Date.now();
+    let openSettled = false;
+    const resolveLease = (stream) => {
+      if (monitor === undefined || openSettled) return;
+      openSettled = true;
+      monitor.onOpen(stream);
+    };
     const stream = await new Promise((resolve, reject) => {
       let settled = false;
       const openTimer = setTimeout(() => {
@@ -41,6 +48,7 @@ export const withExec = (Base) => class extends Base {
         resolve(null);
       }, budget);
       const opened = (error, openedStream) => {
+        resolveLease(error ? null : openedStream);
         if (settled) {
           // The peer answered after the deadline: the channel belongs to
           // nobody now, so give it back instead of adopting it. destroy() is
@@ -60,6 +68,7 @@ export const withExec = (Base) => class extends Base {
       try {
         client.exec(command, { pty: false }, opened);
       } catch (error) {
+        resolveLease(null);
         if (settled) return;
         settled = true;
         clearTimeout(openTimer);
@@ -71,13 +80,19 @@ export const withExec = (Base) => class extends Base {
       state.openTimedOut = true;
       return state;
     }
+    if (monitor !== undefined) {
+      state.openMs = Math.max(0, Date.now() - openedAt);
+      state.firstByteMs = null;
+      state.stdoutBytes = 0;
+      state.stderrBytes = 0;
+    }
     // One decoder per pipe: an SSH packet boundary can fall inside a UTF-8
     // sequence, and decoding each chunk on its own turned both halves into
     // U+FFFD (most visible with Chinese and emoji output).
     const stdoutDecoder = new StringDecoder("utf8");
     const stderrDecoder = new StringDecoder("utf8");
     const collect = (which, decoder, text) => {
-      const result = appendCapped(state[which], text, this.config.maxCommandOutputBytes);
+      const result = appendCapped(state[which], text, outputLimit);
       state[which] = result.text;
       state.truncated ||= result.truncated;
     };
@@ -88,8 +103,23 @@ export const withExec = (Base) => class extends Base {
     let settle = () => {};
     let settled = false;
     let timer;
-    const onStdout = (chunk) => { collect("stdout", stdoutDecoder, stdoutDecoder.write(chunk)); };
-    const onStderr = (chunk) => { collect("stderr", stderrDecoder, stderrDecoder.write(chunk)); };
+    let completionTimer;
+    const observed = (field, chunk) => {
+      if (monitor === undefined) return;
+      if (state.firstByteMs === null && chunk.length !== 0) state.firstByteMs = Math.max(0, Date.now() - openedAt);
+      state[field] += chunk.length;
+    };
+    const onStdout = (chunk) => {
+      const length = state.stdout.length;
+      observed("stdoutBytes", chunk);
+      collect("stdout", stdoutDecoder, stdoutDecoder.write(chunk));
+      // The fixed probe puts its terminator last. Scan only new text and a
+      // short overlap so very large frames still cost linear time to inspect.
+      if (monitor !== undefined && completionTimer === undefined && monitor.isComplete(state.stdout.slice(Math.max(0, length - 8)))) {
+        completionTimer = setTimeout(() => { state.closeTimedOut = true; finish(true); }, 75);
+      }
+    };
+    const onStderr = (chunk) => { observed("stderrBytes", chunk); collect("stderr", stderrDecoder, stderrDecoder.write(chunk)); };
     const onClose = (code) => {
       state.exitCode = typeof code === "number" ? code : null;
       finish(false);
@@ -97,14 +127,15 @@ export const withExec = (Base) => class extends Base {
     const onError = () => { state.streamError = true; finish(true); };
     const cleanup = () => {
       clearTimeout(timer);
+      clearTimeout(completionTimer);
       stream.removeListener?.("data", onStdout);
       stream.removeListener?.("close", onClose);
       stream.removeListener?.("error", onError);
       stream.stderr?.removeListener?.("data", onStderr);
     };
-    // Settling is local-first. `destroy()` is end+close in ssh2 and is what
-    // releases the local channel bookkeeping and both data listeners; a bare
-    // close() waits for a peer that just proved it does not answer.
+    // Settling is local-first. ssh2 destroy() sends EOF and CLOSE, but the
+    // peer can withhold its acknowledgement. The sampler tracks this lease
+    // separately; resolving the read is not proof of remote process exit.
     const finish = (destroy) => {
       if (settled) return;
       settled = true;

@@ -8,7 +8,7 @@ Work on a remote server from a DeepSeek Harness conversation and follow the comm
 
 ## Quick start
 
-1. Use DSH `0.2.3-alpha.2` or later. Install the release `.tgz` into your profile, then restart it. For example, run `dsh plugin --profile web add ./dsh-ssh-panel-1.1.0.tgz` for the `web` profile. When upgrading from 0.7 or earlier, migrate the old data before restarting. [Installation and migration (Chinese)](./INSTALL.md)
+1. Use DSH `0.2.3-alpha.2` or later. Install the release `.tgz` into your profile, then restart it. For example, run `dsh plugin --profile web add ./dsh-ssh-panel-1.2.0.tgz` for the `web` profile. When upgrading from 0.7 or earlier, migrate the old data before restarting. [Installation and migration (Chinese)](./INSTALL.md)
 2. Open a conversation, click the terminal button at the top right, choose **SSH** and connect to a server. By default, the agent can connect to saved servers by name. You can turn off **AI auto-connect** in the SSH panel settings.
 3. Ask “How much memory is free?” or open **Files** to browse the remote home directory. On Linux, **Status** shows CPU, memory, disk, network, processes and available NVIDIA GPU readings. [Product guide (Chinese)](./docs/product-guide.md)
 

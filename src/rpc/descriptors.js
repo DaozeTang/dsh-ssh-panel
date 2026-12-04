@@ -117,4 +117,5 @@ export const DESCRIPTORS = [
   // the ssh_status tool. Both paths are read-only and neither prompts, so the
   // same service method serves them.
   def("systemStats", S.systemStatsRequestSchema, "SystemStatsRequest", S.systemStatsResultSchema, "SystemStatsResult"),
+  def("detectPublicEgress", S.detectPublicEgressRequestSchema, "DetectPublicEgressRequest", S.detectPublicEgressResultSchema, "DetectPublicEgressResult"),
 ];

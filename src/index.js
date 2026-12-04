@@ -56,6 +56,8 @@ export default class SshPanelService extends SshPanelServiceCore {
       // link; keep the bound configurable so a tailnet/latency outlier can be
       // sampled without changing the default cadence for everyone else.
       monitorProbeTimeoutMs: 4000,
+      monitorOptionalTimeoutMs: 4000,
+      monitorDiagnostics: false,
       ...config
     };
     // The SSH terminal backend is mounted inside the isolated Persistent
@@ -76,6 +78,7 @@ export default class SshPanelService extends SshPanelServiceCore {
         for (const hop of conn.hops ?? []) { try { hop.end(); } catch {} }
       }
       this.connections.clear();
+      this.monitorStates.clear();
       this.sessions.clear();
       this.exitedSessions.clear();
       this._terminalBindings?.clear();

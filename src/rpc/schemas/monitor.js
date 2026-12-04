@@ -82,6 +82,33 @@ const systemStatsNetworkSchema = z.object({
   txTotalBytes: statBytes
 });
 
+const networkTransportIdSchema = z.uuid();
+const addressFamilySchema = z.union([z.literal(4), z.literal(6)]);
+const networkAddressSchema = z.object({
+  address: z.string().min(2).max(45),
+  family: addressFamilySchema,
+  interface: z.string().min(1).max(64),
+  prefixLength: z.number().int().min(0).max(128),
+  kind: z.enum(["private", "public", "tailscale", "shared", "virtual", "link-local", "special"])
+});
+const networkAddressesSchema = z.object({
+  state: z.enum(["ok", "unavailable", "stale"]),
+  sampledAt: z.iso.datetime().nullable(),
+  addresses: z.array(networkAddressSchema)
+});
+
+export const detectPublicEgressRequestSchema = z.strictObject({
+  connectionId: z.string().min(1).max(128),
+  networkTransportId: networkTransportIdSchema
+});
+
+export const detectPublicEgressResultSchema = resultSchema(z.object({
+  address: z.string().min(2).max(45),
+  family: addressFamilySchema,
+  checkedAt: z.iso.datetime(),
+  networkTransportId: networkTransportIdSchema
+}));
+
 const systemStatsProcessSchema = z.object({
   pid: z.number().int().min(0),
   name: z.string(),
@@ -102,6 +129,23 @@ const systemStatsCapabilitiesSchema = z.object({
   io: z.boolean()
 });
 
+const systemStatsSectionSchema = z.object({
+  state: z.enum(["fresh", "pending", "stale", "unavailable"]),
+  sampledAt: z.iso.datetime({ offset: true }).nullable(),
+  reason: z.string().optional(),
+  retryAt: z.iso.datetime({ offset: true }).optional()
+});
+
+const systemStatsSectionsSchema = z.object({
+  base: systemStatsSectionSchema.optional(),
+  identity: systemStatsSectionSchema.optional(),
+  gpu: systemStatsSectionSchema.optional(),
+  processes: systemStatsSectionSchema.optional(),
+  disks: systemStatsSectionSchema.optional(),
+  diskIo: systemStatsSectionSchema.optional(),
+  addresses: systemStatsSectionSchema.optional()
+});
+
 export const systemStatsResultSchema = resultSchema(
   z.object({
     sampledAt: z.string(),
@@ -113,6 +157,9 @@ export const systemStatsResultSchema = resultSchema(
     // fall back to a generic sentence instead of showing a raw code).
     reason: z.enum(["no-posix-shell", "no-procfs", "probe-empty"]).optional(),
     warmingUp: z.boolean().optional(),
+    // Older hosts do not report freshness, and individual sections may be absent.
+    freshness: z.enum(["live", "partial", "stale"]).optional(),
+    sections: systemStatsSectionsSchema.optional(),
     host: systemStatsHostSchema.optional(),
     cpu: systemStatsCpuSchema.optional(),
     memory: systemStatsMemorySchema.optional(),
@@ -120,6 +167,8 @@ export const systemStatsResultSchema = resultSchema(
     disks: z.array(systemStatsDiskSchema),
     diskIo: systemStatsDiskIoSchema.nullable(),
     network: z.array(systemStatsNetworkSchema),
+    networkAddresses: networkAddressesSchema.optional(),
+    networkTransportId: networkTransportIdSchema.optional(),
     processes: systemStatsProcessesSchema.nullable(),
     capabilities: systemStatsCapabilitiesSchema,
     warnings: z.array(z.string())

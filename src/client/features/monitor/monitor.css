@@ -48,6 +48,61 @@
   border-top: 1px solid var(--sp-border-faint);
 }
 
+/* Address inventory and opt-in egress share the existing network card. */
+.sp-monitor .sp-monitor__addresses {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--sp-border-faint);
+}
+.sp-monitor .sp-monitor__ip-list { display: grid; gap: 3px; margin: 0; }
+.sp-monitor .sp-monitor__ip-row {
+  display: grid;
+  grid-template-columns: minmax(0, 8.25em) minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+.sp-monitor .sp-monitor__ip-row dt { padding-top: 3px; }
+.sp-monitor .sp-monitor__ip-row > .sp-quiet,
+.sp-monitor .sp-monitor__ip-row dd > .sp-quiet,
+.sp-monitor .sp-monitor__egress-disclosure > .sp-quiet,
+.sp-monitor .sp-monitor__egress-actions > .sp-quiet { color: var(--sp-text-secondary); }
+.sp-monitor .sp-monitor__ip-row dd { margin: 0; min-width: 0; }
+.sp-monitor .sp-monitor__ip-row dd > .sp-quiet { display: block; padding-top: 3px; }
+.sp-monitor .sp-monitor__ip-value {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px;
+}
+.sp-monitor .sp-monitor__ip-text { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; min-width: 0; padding-top: 3px; }
+.sp-monitor .sp-monitor__ip-literal,
+.sp-monitor .sp-monitor__ip-meta { overflow-wrap: anywhere; min-width: 0; }
+.sp-monitor .sp-monitor__ip-details { min-width: 0; }
+.sp-monitor .sp-monitor__ip-details summary {
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 0;
+  cursor: pointer;
+  font-size: var(--sp-text-12);
+  color: var(--sp-text-secondary);
+}
+.sp-monitor .sp-monitor__ip-group { margin-top: 4px; }
+.sp-monitor .sp-monitor__ip-group ul { display: grid; gap: 2px; margin: 0; padding: 0 0 0 12px; list-style: none; }
+.sp-monitor .sp-monitor__egress { display: grid; min-width: 0; }
+.sp-monitor .sp-monitor__egress-actions { display: grid; justify-items: start; gap: 3px; min-width: 0; }
+.sp-monitor .sp-monitor__egress-disclosure {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--sp-border-faint);
+  border-radius: var(--sp-radius-sm);
+  overflow-wrap: anywhere;
+}
+.sp-monitor .sp-monitor__egress-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+
 /* Trend line: the accent is the data colour; the placeholder keeps layout. */
 .sp-monitor { container-type: inline-size; }
 .sp-spark { display: block; width: 100%; height: 20px; color: var(--sp-accent); }
@@ -115,10 +170,35 @@
   white-space: nowrap;
 }
 
+/* Show freshness before the readings; section notes stay near their data. */
+.sp-monitor .sp-monitor__freshness {
+  display: grid;
+  gap: 3px;
+  padding: 6px 8px;
+  border: 1px solid var(--sp-border-faint);
+  border-radius: var(--sp-radius-sm);
+}
+.sp-monitor .sp-monitor__freshness-summary,
+.sp-monitor .sp-monitor__freshness-times,
+.sp-monitor .sp-monitor__section-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  color: var(--sp-text-secondary);
+  font-size: var(--sp-text-12);
+  overflow-wrap: anywhere;
+}
+.sp-monitor .sp-monitor__freshness[data-freshness="stale"] { background: var(--sp-warn-soft); }
+.sp-monitor .sp-monitor__freshness-summary strong { color: var(--sp-text); }
+.sp-monitor .sp-monitor__freshness-times:empty { display: none; }
+.sp-monitor .sp-monitor__freshness time,
+.sp-monitor .sp-monitor__section-note time { font-variant-numeric: tabular-nums; }
+
 /* Footer: sampling state on the left, cadence and copy on the right. */
 .sp-monitor__foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 2px 0; }
 .sp-monitor__dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--sp-ok); }
-.sp-monitor__dot[data-paused="true"] { background: var(--sp-warn); }
+.sp-monitor__dot[data-tone="warn"] { background: var(--sp-warn); }
 
 /* The three cadence choices are a dense toolbar control, not a form field. */
 .sp-monitor__interval .sp-seg__item { padding: 2px 7px; font-size: 11px; min-height: 22px; }

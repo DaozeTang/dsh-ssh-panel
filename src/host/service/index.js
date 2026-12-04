@@ -19,6 +19,7 @@ import { withTunnels } from "./tunnels.js";
 import { withBatch } from "./batch.js";
 import { withSessionLogs } from "./session-logs.js";
 import { withMonitor } from "./monitor.js";
+import { withPublicEgress } from "./public-egress.js";
 import { withTerminalBridge } from "./terminal-bridge.js";
 
 const MIXINS = [
@@ -37,6 +38,7 @@ const MIXINS = [
   withBatch,
   withSessionLogs,
   withMonitor,
+  withPublicEgress,
   withTerminalBridge
 ];
 
