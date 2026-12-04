@@ -13,7 +13,7 @@ import { t } from "../../../i18n/core.js";
 const { Fragment, useRef } = React;
 
 export function FileToolbar({
-  cwd, ready, busy, favorites, favoritesStorageKey, isFavorite,
+  cwd, ready, busy, refreshing, updating, offline, favorites, favoritesStorageKey, isFavorite,
   onGoUp, onNavigate, onUnpin, onPinCurrent,
   canResumeDownloads, moreOpen, onMoreOpenChange, persistDownloads, onTogglePersistDownloads,
   uploading, onChooseFiles, onChooseFolder, onCreateDirectory, onRefresh,
@@ -25,7 +25,7 @@ export function FileToolbar({
   return (
     <Fragment>
       <div className="sp-files__bar">
-        <IconButton icon="chevron-up-outline" size="sm" label={t("上级目录")} onClick={onGoUp} disabled={cwd === "" || cwd === "/"} />
+        <IconButton icon="chevron-up-outline" size="sm" label={t("上级目录")} onClick={onGoUp} disabled={offline || cwd === "" || cwd === "/"} />
         <div className="sp-crumbs" title={cwd} aria-label={t("当前远程路径")}>
           {crumbsOf(cwd).map((crumb, index) => (
             <Fragment key={crumb.path}>
@@ -33,6 +33,7 @@ export function FileToolbar({
               <button
                 type="button"
                 className="sp-crumb"
+                disabled={offline}
                 title={index === 0 ? t("服务器根目录") : crumb.path}
                 onClick={() => { void onNavigate(crumb.path); }}
               >
@@ -47,7 +48,7 @@ export function FileToolbar({
             {favorites.map((path) => (
               path === cwd ? null : (
                 <span key={path} className="sp-files__favorite">
-                  <Pill icon="folder-close" title={path} onClick={() => { void onNavigate(path); }}>{basenameOf(path)}</Pill>
+                  <Pill icon="folder-close" title={path} onClick={offline ? undefined : () => { void onNavigate(path); }}>{basenameOf(path)}</Pill>
                   <IconButton icon="close-outline" size="sm" label={t(`取消收藏 ${path}`)} onClick={() => onUnpin(path)} />
                 </span>
               )
@@ -59,7 +60,7 @@ export function FileToolbar({
           icon="pin-outline"
           size="sm"
           active={isFavorite}
-          disabled={favoritesStorageKey === null}
+          disabled={favoritesStorageKey === null || !ready}
           label={favoritesStorageKey === null
             ? t("这台服务器缺少主机信息，暂时不能收藏")
             : isFavorite ? t("取消收藏当前目录") : t("收藏当前目录")}
@@ -96,7 +97,7 @@ export function FileToolbar({
           {t("上传目录")}
         </Button>
         <IconButton icon="plus-outline" size="sm" label={t("新建目录")} onClick={onCreateDirectory} disabled={!ready} />
-        <IconButton icon="refresh-outline" size="sm" label={t("刷新")} onClick={onRefresh} disabled={busy || !ready} />
+        <IconButton icon="refresh-outline" size="sm" label={t("刷新")} onClick={onRefresh} disabled={offline || refreshing || cwd === ""} />
         <IconButton
           icon="search-outline"
           size="sm"
@@ -137,6 +138,9 @@ export function FileToolbar({
             void onUpload(files);
           }}
         />
+      </div>
+      <div className="sp-files__status" role="status" aria-live="polite">
+        {updating ? t("正在更新目录…") : ""}
       </div>
     </Fragment>
   );

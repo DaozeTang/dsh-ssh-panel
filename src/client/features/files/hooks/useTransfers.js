@@ -18,7 +18,7 @@ import {
 import { joinPath, nextUploadName } from "../path-utils.js";
 import { t } from "../../../../i18n/core.js";
 
-export function useTransfers({ api, connectionId, active, cwd, cwdRef, load, connectionRef, setBusy, setError }) {
+export function useTransfers({ api, connectionId, active, cwd, invalidate, connectionRef, setBusy, setError }) {
   // Transfers are deliberately not component state: this pane is keyed by
   // connection id and remounts on every server switch, and an upload must not
   // die with the tab that started it (see file-transfers.js).
@@ -77,7 +77,8 @@ export function useTransfers({ api, connectionId, active, cwd, cwdRef, load, con
     let completedBytes = 0;
     let completedFiles = 0;
     let skipped = 0;
-    let changed = false;
+    const changedDirectories = new Set();
+    let unconfirmedDir;
     let batchChoice;
     const directories = new Map();
     const list = async (path, refresh = false) => {
@@ -128,7 +129,7 @@ export function useTransfers({ api, connectionId, active, cwd, cwdRef, load, con
           }
           if (!existing) {
             await api.sftpMkdir(connectionId, next);
-            changed = true;
+            changedDirectories.add(dir);
             items.set(part, { isDirectory: true });
           }
           dir = next;
@@ -154,6 +155,7 @@ export function useTransfers({ api, connectionId, active, cwd, cwdRef, load, con
           const remotePath = joinPath(dir, name);
           updateTask(task, { current: name, sent: completedBytes, writing: false });
           try {
+            unconfirmedDir = dir;
             await api.sftpUploadFile(connectionId, remotePath, file, (sent) => {
               updateTask(task, { current: name, sent: completedBytes + sent, writing: sent >= file.size });
             }, signal, { overwrite });
@@ -163,7 +165,7 @@ export function useTransfers({ api, connectionId, active, cwd, cwdRef, load, con
             continue;
           }
           items.set(name, { isDirectory: false });
-          changed = true;
+          changedDirectories.add(dir);
           completedFiles++;
           completedBytes += file.size;
           updateTask(task, { sent: completedBytes, writing: false });
@@ -177,14 +179,14 @@ export function useTransfers({ api, connectionId, active, cwd, cwdRef, load, con
       const error = unknown ? t("远端未确认是否已替换文件，请刷新目录并核对目标后再重试。") : (err?.message ?? String(err));
       const status = unknown ? "unknown" : cancelled ? "cancelled" : "failed";
       updateTask(task, { status, completedFiles, error: cancelled ? null : error, cancellable: false });
-      if (unknown) changed = true;
+      if (unknown && unconfirmedDir) changedDirectories.add(unconfirmedDir);
       if (!cancelled && connectionRef.current === connectionId) setError(unknown ? error : t(`上传失败：${err?.message ?? String(err)}`));
     } finally {
       releaseFileController(connectionId, task);
       endFileUpload(connectionId, controller);
       clearFileUploadConflict(connectionId);
       setBusy(false);
-      if (connectionRef.current === connectionId && changed) void load(cwdRef.current, { preserveError: true });
+      if (changedDirectories.size) invalidate({ paths: [...changedDirectories] });
     }
   };
 

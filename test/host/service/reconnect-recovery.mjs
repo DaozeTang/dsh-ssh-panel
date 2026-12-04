@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import SshPanelService from "../../../src/index.js";
 import { RECONNECT_MAX_ATTEMPTS } from "../../../src/host/service/constants.js";
+import { listResultSchema } from "../../../src/rpc/schemas/connections.js";
 
 function fixture(connectClient) {
   const service = Object.create(SshPanelService.prototype);
@@ -30,6 +32,52 @@ test("connection list distinguishes a lost transport from a live one", async () 
   assert.equal((await service.list()).value.connections[0].connected, false);
   conn.dead = false;
   assert.equal((await service.list()).value.connections[0].connected, true);
+});
+
+test("list reports the last ready transport generation and changes it after a same-ID reconnect", async () => {
+  const { service, conn } = fixture(SshPanelService.prototype.connectClient);
+  service.attachTransportHandlers = SshPanelService.prototype.attachTransportHandlers;
+  service.scheduleReconnect = () => {};
+  service.knownHosts = null;
+  service.sessions = new Map();
+  service.connections = new Map([["c1", conn]]);
+  service.activeConnectionId = null;
+  service.agentAutoConnect = false;
+  Object.assign(conn, {
+    id: "c1", host: "example", port: 22, username: "user", sessions: new Set(), sftp: null,
+    proxyJump: [], connectConfig: { host: "example", port: 22, username: "user" }
+  });
+  let wrapper;
+  service.newClient = () => {
+    const client = new EventEmitter();
+    client.end = () => {};
+    client.connect = () => { setImmediate(() => client.emit("ready")); };
+    client.sftp = (callback) => { wrapper = new EventEmitter(); callback(null, wrapper); };
+    return client;
+  };
+  const listed = async (options) => listResultSchema.parse(await service.list({}, options)).value.connections[0];
+  assert.equal(Object.hasOwn(await listed(), "transportGeneration"), false, "omit before first ready");
+  assert.equal((await service.connectClient(conn, 0)).ok, true);
+  const first = await listed();
+  assert.equal(first.connected, true);
+  assert.equal(typeof first.transportGeneration, "string");
+  assert.equal((await service.requireSftp(conn)).ok, true);
+  assert.equal((await listed()).transportGeneration, first.transportGeneration, "first lazy channel does not invalidate the cache");
+  wrapper.emit("close");
+  assert.equal((await service.requireSftp(conn)).ok, true);
+  assert.equal((await listed()).transportGeneration, first.transportGeneration, "SFTP-only recovery is not a transport reconnect");
+
+  conn.client.emit("close");
+  const dropped = await listed();
+  assert.equal(dropped.connected, false);
+  assert.equal(dropped.transportGeneration, first.transportGeneration);
+  assert.equal((await service.connectClient(conn, 0)).ok, true);
+  const restored = await listed();
+  assert.equal(restored.connected, true);
+  assert.equal(restored.connectionId, first.connectionId);
+  assert.notEqual(restored.transportGeneration, first.transportGeneration);
+  const agent = await service.list({}, { includeTransportGeneration: false });
+  assert.equal(Object.hasOwn(agent.value.connections[0], "transportGeneration"), false, "strict agent tool payload unchanged");
 });
 
 test("an unexpected initial connection failure leaves no phantom connection", async () => {
@@ -116,7 +164,6 @@ test("successful reconnect wakes waiters; timed-out waiters are removed", async 
 });
 
 test("a transport that dies while the first host key is being stored is observed", async () => {
-  const { EventEmitter } = await import("node:events");
   const service = Object.create(SshPanelService.prototype);
   const client = new EventEmitter();
   client.end = () => {};

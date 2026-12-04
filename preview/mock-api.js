@@ -146,7 +146,9 @@ export function createMockApi(options = {}) {
     },
     read: async (_sessionId, _ms, offset = 0) => streamOnce(TERMINAL_BANNER.join("\r\n") + "root@prod-web-01:~# ", offset),
 
+    sftpHome: async () => ({ path: "/var" }),
     sftpList: async (connectionId, path) => ({ path: path ?? "/var", entries: FILES }),
+    sftpBrowseList: async (connectionId, path) => ({ path: path ?? "/var", entries: FILES }),
     sftpStat: async (connectionId, path) => ({ path, isDirectory: false, size: sampleFile.length, mtime: nowMs, mode: 0o100644 }),
     sftpReadFile: readSampleFile,
     sftpEditorRead: readSampleFile,

@@ -87,6 +87,8 @@ const connectionInfoSchema = z.object({
   port: z.number(),
   username: z.string(),
   connected: z.boolean(),
+  // Opaque identity of the last ready SSH transport, including same-ID reconnects.
+  transportGeneration: z.string().optional(),
   // Kept for older panels: terminal ids only. New callers read `terminals`.
   sessions: z.array(z.string()),
   terminals: z.array(terminalInfoSchema),

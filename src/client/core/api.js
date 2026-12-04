@@ -337,6 +337,11 @@ export class SshPanelApi {
     return this.call("sftpList", { connectionId, path });
   }
 
+  sftpBrowseList(connectionId, path) {
+    if (typeof this.getNamespace()?.sftpBrowseList !== "function") return this.sftpList(connectionId, path);
+    return this.call("sftpBrowseList", { connectionId, path });
+  }
+
   sftpStat(connectionId, path) {
     return this.call("sftpStat", { connectionId, path });
   }

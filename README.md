@@ -8,7 +8,7 @@
 
 ## 快速开始
 
-1. 使用 DSH `0.2.3-alpha.2` 或更高版本。以 `web` profile 为例，运行 `dsh plugin --profile web add ./dsh-ssh-panel-1.0.0.tgz` 安装，再重启该 profile。从 0.7 或更早版本升级时，请在重启前迁移旧数据。[安装与升级](./INSTALL.md)
+1. 使用 DSH `0.2.3-alpha.2` 或更高版本。以 `web` profile 为例，运行 `dsh plugin --profile web add ./dsh-ssh-panel-1.1.0.tgz` 安装，再重启该 profile。从 0.7 或更早版本升级时，请在重启前迁移旧数据。[安装与升级](./INSTALL.md)
 2. 打开一个对话，点右上角终端按钮，选择「SSH」，连接服务器。Agent 默认可以按名称连接已保存的服务器。你可以在「设置 → SSH 面板」关闭「AI 自动连接」。
 3. 在对话中问「这台机器还剩多少内存？」或切到「文件」浏览登录主目录。Linux 状态页可查看 CPU、内存、磁盘、网络、进程及可用的 NVIDIA GPU 读数。[产品指南](./docs/product-guide.md)
 

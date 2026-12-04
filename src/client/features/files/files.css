@@ -37,6 +37,12 @@
 .hb .sp-files__bar > .sp-btn,
 .hb .sp-files__bar > .sp-iconbtn { flex: none; }
 .hb .sp-files__sep { flex: none; color: var(--sp-text-tertiary); }
+.hb .sp-files__status {
+  flex: none;
+  color: var(--sp-text-secondary);
+  font-size: 11px;
+}
+.hb .sp-files__status:not(:empty) { padding: 2px 8px; }
 .hb .sp-files__grow { flex: 1 1 auto; min-width: 0; }
 .hb .sp-files__filter { flex: 1 1 84px; width: auto; min-width: 64px; }
 .hb .sp-files__anchor { display: inline-flex; flex: none; }
@@ -137,7 +143,40 @@
  * for the wide pane only and disappears below 380px instead of squeezing the
  * name out of the row.
  */
-.hb .sp-files__list { container-type: inline-size; }
+.hb .sp-files__list { container-type: inline-size; overflow-anchor: none; }
+.hb .sp-files__rows { flex: none; min-width: 0; }
+.hb .sp-files__rows--virtual { position: relative; }
+.hb .sp-files__rows--virtual > .sp-files__row { position: absolute; inset-inline: 0; }
+.hb .sp-files__measure { position: absolute; inset-block-start: 0; visibility: hidden; pointer-events: none; }
+
+/* Row operations are sibling native buttons. The primary restores the shared
+ * file grid for its contents rather than nesting the more-actions control. */
+.hb .sp-files__row { grid-template-columns: minmax(0, 1fr) auto; }
+.hb .sp-files__primary {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: inherit;
+}
+.hb .sp-files__primary:focus-visible { outline-offset: -1px; }
+.hb .sp-files__row .sp-file__icon { position: relative; }
+.hb .sp-files__linkmark {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+  background: var(--sp-surface);
+  color: var(--sp-accent);
+  font-size: 9px;
+  line-height: 1;
+}
 
 /* Size, time and mode are one right-aligned group: it sizes to its content, so
  * the name column is the only track that shrinks and nothing is ever clipped. */

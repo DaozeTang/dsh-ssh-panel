@@ -6,7 +6,7 @@
 export const SSH_TYPES = [
   { name: "SshResult", declaration: "export type SshResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: { readonly code: string; readonly message: string } };" },
   { name: "SshExit", declaration: "export interface SshExit { readonly code: number; readonly signal?: number; readonly reason?: 'remote-exit' | 'remote-signal' | 'channel-closed' | 'channel-error' | 'transport-lost' | 'operator-close' | 'session-closed'; }" },
-  { name: "SshConnectionInfo", declaration: "export interface SshConnectionInfo { readonly connectionId: string; readonly name?: string; readonly host: string; readonly port: number; readonly username: string; readonly connected: boolean; }" },
+  { name: "SshConnectionInfo", declaration: "export interface SshConnectionInfo { readonly connectionId: string; readonly name?: string; readonly host: string; readonly port: number; readonly username: string; readonly connected: boolean; readonly transportGeneration?: string; }" },
   { name: "SshAuth", declaration: "export type SshAuth = { kind: 'password'; password: string; secondary?: { kind: 'key'; privateKey: string; passphrase?: string } } | { kind: 'key'; privateKey: string; passphrase?: string; secondary?: { kind: 'password'; password: string } };" },
   { name: "SshListRequest", declaration: "export interface SshListRequest { readonly sessionId?: string; }" },
   { name: "SshTerminalInfo", declaration: "export interface SshTerminalInfo { readonly sessionId: string; readonly ownerSessionId: string | null; readonly openedBy: 'panel' | 'agent'; readonly alive: boolean; readonly mine: boolean; }" },

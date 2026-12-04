@@ -125,7 +125,7 @@ assert.equal(MAX_EDITABLE_BYTES, 10 * 1024 * 1024);
     [/from "\.\/sftp-favorites\.js"/, "the favorites module is imported", files],
     [/onDragOver=\{[\s\S]{0,120}setDragActive\(true\)/, "dragging over the list highlights the drop zone", files],
     [/onDrop=\{[\s\S]{0,260}upload\(files\)/, "dropping files uploads them through the existing path", files],
-    [/visibleEntries = entries === null \? null : filterEntries\(entries, filter\)/, "the filter narrows the rendered listing", files],
+    [/useMemo\(\(\) => entries === null \? null : \[\.\.\.filterEntries\(entries, filter\)\]\.sort\(compareEntries\)/, "the filter narrows the rendered listing", files],
     [/openEditor\(target\)/, "file rows open the captured editor target", rowMenu],
     [/const copy = useCopy\(\)/, "copying goes through the kit clipboard helper (secure context + textarea fallback)", files],
     [/onCopyPath=\{copyPath\}/, "the row menu copies through the pane's handler", files],
@@ -138,8 +138,8 @@ assert.equal(MAX_EDITABLE_BYTES, 10 * 1024 * 1024);
     [/writeFavorites\(globalThis\.localStorage, favoritesStorageKey, next\)/, "favorites persist per server key", files],
     [/readFavorites\(globalThis\.localStorage, favoritesStorageKey\)/, "favorites load from the connection's stable key", files],
     [/favorites\.map\(\(path\) => \(/, "pinned paths render as chips", toolbar],
-    [/api\.sftpHome\(connectionId\)/, "the pane asks the host for the login home", listHook],
-    [/firstAttemptRef\.current && err\?\.code === "sftp-failed"/, "the SCP fallback is keyed on the first listing, not on the path being /", listHook],
+    [/api\.sftpHome\?\.\(connectionId\)/, "the pane asks the host for the login home", listHook],
+    [/life\.probe && error\?\.code === "sftp-failed"/, "the SCP fallback is keyed on the first listing, not on the path being /", listHook],
     [/crumbsOf\(cwd\)/, "the path bar renders the absolute path segments it is given", toolbar]
   ];
   for (const [pattern, label, source] of checks) {
@@ -354,10 +354,11 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
     assert.ok(document.querySelector('[role="dialog"]').textContent.includes("/docs/a.txt"));
     let finishRefresh;
     beforeList = new Promise((resolve) => { finishRefresh = resolve; });
+    const beforeUnrelatedDelete = listings.length;
     await answer("删除");
     assert.deepEqual(deletions, [["one", "/docs/a.txt", "file"]]);
-    assert.deepEqual(listings.at(-1), ["one", "/"], "refresh the directory now on screen");
-    assert.equal(document.querySelector('[aria-label="刷新"]').disabled, true, "the refresh still owns busy");
+    assert.equal(listings.length, beforeUnrelatedDelete, "an unrelated visible directory is not refreshed");
+    assert.equal(document.querySelector('[aria-label="刷新"]').disabled, false, "the unrelated directory remains usable");
     await act(async () => finishRefresh());
     assert.equal(document.querySelector('[aria-label="刷新"]').disabled, false);
     assert.ok(moreButton("a.txt"), "the same-named file in the new directory survives");
@@ -423,7 +424,9 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
 // project target, older host — and all five are load-bearing.
 {
   const temp = mkdtempSync(join(process.cwd(), "node_modules", ".sftp-home-test-"));
-  const dom = new JSDOM('<div id="root"></div>', { url: "http://localhost/" });
+  const dom = new JSDOM('<div id="root"></div>', { url: "http://localhost/", pretendToBeVisual: true });
+  globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
+  globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
   const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
@@ -446,10 +449,12 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
       const container = document.createElement("div");
       document.body.appendChild(container);
       const root = createRoot(container);
-      mounted = { root, container };
-      await act(async () => {
-        root.render(React.createElement(SshPanelFiles, { api, connectionId: "test", ...props }));
+      const rerender = (next = {}) => act(async () => {
+        root.render(React.createElement(SshPanelFiles, { api, connectionId: "test", ...props, ...next }));
       });
+      mounted = { root, container };
+      await rerender();
+      return rerender;
     };
     const listing = (paths) => ({
       sftpList: async (_id, path) => { paths.push(path); return { path, entries: [] }; }
@@ -486,8 +491,7 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
       await unmount();
     }
 
-    // 4) an explicit project target wins; the home is still resolved once,
-    //    because it is what decides the start directory when there is no target
+    // 4) an explicit project target does not wait for a home lookup
     {
       const paths = [];
       let homes = 0;
@@ -496,13 +500,67 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
         sftpHome: async () => { homes += 1; return { path: "/home/ops" }; }
       }, { initialPath: "/home/ops/app" });
       assert.deepEqual(paths, ["/home/ops/app"], "an explicit target is opened, not the home");
-      assert.equal(homes, 1, "the home is resolved once to decide the start directory, not for a crumb label");
+      assert.equal(homes, 0, "an explicit project target skips the home lookup");
       assert.deepEqual(crumbs().map((crumb) => crumb.textContent.trim()), ["/", "home", "ops", "app"],
         "the target inside the home is breadcrumbed by segment, with no ~ step");
       await unmount();
     }
 
-    // 5) an older host without sftpHome keeps working exactly as before
+    // 5) a cache hit supersedes pending navigation; refresh can fail without hiding data.
+    {
+      const paths = [];
+      const child = { name: "child", mode: 0o040755, isDirectory: true };
+      const cachedFile = { name: "cached.txt", size: 2, mtime: 0, mode: 0o100644 };
+      const response = Promise.withResolvers();
+      let failure;
+      const render = await mount({
+        sftpBrowseList: async (_id, path) => {
+          paths.push(path);
+          if (failure) return failure;
+          if (path === "/project/child" && paths.length === 2) return response.promise;
+          return { path, entries: path === "/project" ? [child, cachedFile] : [cachedFile] };
+        },
+        sftpStat: async () => ({ size: 2 }),
+        sftpEditorRead: async (_id, path) => ({ path, bytes: 2, truncated: false, data: new Uint8Array([104, 105]) })
+      }, { initialPath: "/project", connection: { connected: true, transportGeneration: "a" } });
+      const button = (label) => document.querySelector(`button[aria-label="${label}"]`);
+      const crumb = () => crumbs().at(-1).title;
+      await act(async () => button("child").click());
+      assert.equal(crumb(), "/project/child");
+      assert.equal(button("cached.txt"), null, "a cold destination does not show entries from the old path");
+      await act(async () => button("上级目录").click());
+      assert.equal(crumb(), "/project");
+      assert.ok(button("cached.txt"));
+      assert.deepEqual(paths, ["/project", "/project/child"]);
+      await act(async () => response.resolve({ path: "/project/child", entries: [cachedFile] }));
+      assert.equal(crumb(), "/project", "an older response cannot overwrite a cache hit");
+      await act(async () => button("child").click());
+      assert.equal(crumb(), "/project/child");
+      assert.equal(paths.length, 2, "returning to either visited directory needs no network");
+      const transient = Promise.withResolvers();
+      failure = transient.promise;
+      await act(async () => button("刷新").click());
+      assert.ok(button("cached.txt"), "manual refresh leaves the old list visible");
+      await act(async () => transient.reject(new Error("temporary timeout")));
+      assert.match(document.body.textContent, /正在显示上次读取的内容/);
+      assert.ok(button("cached.txt"));
+      failure = null;
+      await act(async () => button("更多操作：cached.txt").click());
+      await act(async () => [...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent.includes("在文本编辑器中打开")).click());
+      const textarea = document.querySelector(".sp-files__code");
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set.call(textarea, "my draft");
+        textarea.dispatchEvent(new window.Event("input", { bubbles: true }));
+      });
+      await render({ connection: { connected: false, transportGeneration: "a" } });
+      assert.equal(document.querySelector(".sp-files__code").value, "my draft");
+      await render({ connection: { connected: true, transportGeneration: "b" } });
+      assert.equal(document.querySelector(".sp-files__code").value, "my draft", "a reconnect preserves unsaved text");
+      assert.equal(paths.at(-1), "/project/child", "a reconnect reloads the last directory, not the one-shot project path");
+      await unmount();
+    }
+
+    // 6) an older host without sftpHome keeps working exactly as before
     {
       const paths = [];
       await mount(listing(paths));
@@ -511,6 +569,8 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
     }
   } finally {
     await unmount().catch(() => {});
+    delete globalThis.requestAnimationFrame;
+    delete globalThis.cancelAnimationFrame;
     dom.window.close();
     rmSync(temp, { recursive: true, force: true });
     delete globalThis.window;
@@ -521,4 +581,4 @@ console.log("sftp files ui: editor policy, favorites store, filter and JSX wirin
   }
 }
 
-console.log("sftp files ui: the pane opens at the login home in all five cases");
+console.log("sftp files ui: opening, cached navigation, refresh errors and reconnect drafts passed");

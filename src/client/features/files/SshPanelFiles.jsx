@@ -25,7 +25,8 @@ import { ErrorNote, IconButton, confirmAction, useCopy } from "../../ui/kit.jsx"
 import { filterEntries } from "./file-editor.js";
 import { favoritesKey, readFavorites, toggleFavorite, writeFavorites } from "./sftp-favorites.js";
 import { compareEntries } from "./entries.js";
-import { joinPath } from "./path-utils.js";
+import { dirnameOf, joinPath } from "./path-utils.js";
+import { useLinkTargets } from "./hooks/useLinkTargets.js";
 import { useFileList } from "./hooks/useFileList.js";
 import { useFileSearch } from "./hooks/useFileSearch.js";
 import { useTransfers } from "./hooks/useTransfers.js";
@@ -45,12 +46,12 @@ import { installSurfaceStyles } from "../../ui/styles.js";
 import { t } from "../../../i18n/core.js";
 import CSS from "./files.css";
 
-const { useEffect, useLayoutEffect, useRef, useState } = React;
+const { useEffect, useLayoutEffect, useMemo, useRef, useState } = React;
 const UNLINK_KINDS = { 0o100000: "file", 0o120000: "symlink" };
 
 installSurfaceStyles("files", CSS);
 
-export function SshPanelFiles({ api, connection, connectionId, active = true, onCd, initialPath }) {
+export function SshPanelFiles({ api, connection, connectionId, active = true, onCd, initialPath, directoryCache }) {
   const [error, setError] = useState(null);
   const [operationBusy, setBusy] = useState(false);
   const [filter, setFilter] = useState("");
@@ -67,9 +68,8 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
   const initialPathRef = useRef(initialPath);
   const connectionRef = useRef(connectionId);
   connectionRef.current = connectionId;
-  // Mirror of cwd for post-operation refreshes: a mutation that finishes after
-  // the user navigated elsewhere must refresh the NEW directory, not snap back.
-  const cwdRef = useRef("");
+  const generation = connection?.transportGeneration;
+  const scrollRef = useRef(null);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [renaming, setRenaming] = useState(false);
@@ -82,8 +82,12 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
   useLayoutEffect(() => {
     const controller = new AbortController();
     menuLifetime.current = controller.signal;
+    setBusy(false);
+    setRowMenu(null);
+    setCreating(false);
+    setRenaming(false);
     return () => controller.abort();
-  }, [connectionId]);
+  }, [connectionId, generation, connection?.connected]);
   const [moreOpen, setMoreOpen] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef(null);
@@ -91,25 +95,22 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
   const copy = useCopy();
 
   const {
-    cwd, entries, selected, setSelected, listError, transferMode, setTransferMode, scpReason, setScpReason,
-    load, start, retryList, goUp, openEntry
-  } = useFileList({ api, connectionId, initialPath: initialPathRef.current, cwdRef, setBusy, setError });
+    cwd, entries, selected, setSelected, listError, warning, pending, ready, scpReason, scrollRequest,
+    navigate, refresh, retrySftp, goUp, invalidate, saveScroll
+  } = useFileList({ api, connectionId, generation, connected: connection?.connected, active, initialPath: initialPathRef.current, cache: directoryCache, setError });
+  const links = useLinkTargets({ api, connectionId, generation, cwd, entries, active: active && ready });
   const { searchOpen, setSearchOpen, searchQuery, setSearchQuery, searchState, runSearch, cancelSearch } = useFileSearch({ api, connectionId, cwd });
-  // Nothing has been listed yet: every action that joins onto `cwd` would
-  // otherwise target the filesystem root, so the action row waits for the first
-  // listing instead of guessing a directory.
-  const ready = cwd !== "";
   const {
     tasks, uploading, upload, uploadConflict, conflictApplyAll, setConflictApplyAll, agentTasks,
     scpUploadFile, setScpUploadFile, scpUploadPath, setScpUploadPath, scpDownloadPath, setScpDownloadPath,
     scpUpload, scpDownload, cancelAgentTask, discardAgentTask, cancelTask, clearFinished
-  } = useTransfers({ api, connectionId, active, cwd, cwdRef, load, connectionRef, setBusy, setError });
+  } = useTransfers({ api, connectionId, active, cwd, invalidate, connectionRef, setBusy, setError });
   const {
     persistDownloads, setPersistDownloads, checkpoints, canResumeDownloads, download, resumeCheckpoint, discardCheckpoint
   } = useDownloads({ api, connectionId, cwd, selected, favoritesStorageKey, setBusy, setError });
   const {
     editing, opening, saveError, previewChanges, editorBusy, changes, openEditor, saveEditor, closeEditor, setText, togglePreview
-  } = useEditor({ api, connectionId, cwdRef, load, setError });
+  } = useEditor({ api, connectionId, generation, connected: connection?.connected, invalidate, setError });
   const busy = operationBusy || opening;
 
   // Favorites are stored per server under the stable host/port/username key.
@@ -118,27 +119,27 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
   }, [favoritesStorageKey]);
 
   useEffect(() => {
-    setTransferMode("sftp");
-    setScpReason("");
     setScpUploadFile(null);
     setScpUploadPath("");
     setScpDownloadPath("");
-    if (connectionId) void start();
   }, [connectionId]);
 
   const doCreate = async () => {
-    if (!newName.trim()) return;
+    if (!ready || !newName.trim()) return;
+    const targetDir = cwd;
+    const signal = menuLifetime.current;
     setBusy(true);
     setError(null);
     try {
-      await api.sftpMkdir(connectionId, joinPath(cwd, newName.trim()));
+      await api.sftpMkdir(connectionId, joinPath(targetDir, newName.trim()));
+      invalidate({ paths: [targetDir] });
+      if (signal.aborted) return;
       setNewName("");
       setCreating(false);
-      load(cwdRef.current);
     } catch (err) {
-      setError(err?.message ?? String(err));
+      if (!signal.aborted) setError(err?.message ?? String(err));
     } finally {
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   };
 
@@ -161,13 +162,14 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
       setBusy(false);
       return;
     }
-    if (!signal.aborted) void load(cwdRef.current);
+    invalidate({ paths: [dirnameOf(path)], subtrees: [path] });
+    if (!signal.aborted) setBusy(false);
   };
 
   const doRename = async () => {
     // The dialog pre-fills the current name, so "unchanged" is a no-op the
     // request must not send (the old inline form started empty instead).
-    if (!selected || !renameTo.trim() || renameTo.trim() === selected.name) return;
+    if (!ready || !selected || !renameTo.trim() || renameTo.trim() === selected.name) return;
     // A rename onto an existing name replaced that file silently on POSIX
     // servers. The backend refuses it too, but the dialog can say so before the
     // round trip (and before the operator believes the rename succeeded).
@@ -178,16 +180,20 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
     }
     setBusy(true);
     setError(null);
+    const from = joinPath(cwd, selected.name);
+    const to = joinPath(cwd, nextName);
+    const signal = menuLifetime.current;
     try {
-      await api.sftpRename(connectionId, joinPath(cwd, selected.name), joinPath(cwd, nextName));
+      await api.sftpRename(connectionId, from, to);
+      invalidate({ paths: [dirnameOf(from), dirnameOf(to)], subtrees: [from, to] });
+      if (signal.aborted) return;
       setRenameTo("");
       setRenaming(false);
       setSelected(null);
-      load(cwdRef.current);
     } catch (err) {
-      setError(err?.message ?? String(err));
+      if (!signal.aborted) setError(err?.message ?? String(err));
     } finally {
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
     }
   };
 
@@ -198,42 +204,52 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
   const pinCurrent = () => persistFavorites(toggleFavorite(favorites, cwd).paths);
   const unpin = (path) => persistFavorites(favorites.filter((item) => item !== path));
 
-  /**
-   * Leave SCP mode and probe SFTP again.
-   *
-   * The downgrade is a one-way decision taken by whichever listing failed
-   * first, and `sftp-failed` also covers a subsystem that could not open while
-   * the transport was reconnecting. Without this, one unlucky first load kept
-   * the pane in single-file SCP mode for the whole connection, with delete,
-   * rename, mkdir and the editor (all SFTP-only) simply absent.
-   */
-  const retrySftp = () => {
-    if (busy) return;
-    setTransferMode("sftp");
-    setScpReason("");
-    // Re-run the opening sequence, not a fixed "/": the home lookup is exactly
-    // what may have failed while the transport was reconnecting.
-    void start();
+  const sortedEntries = useMemo(() => entries === null ? null : [...filterEntries(entries, filter)].sort(compareEntries), [entries, filter]);
+  const displayEntries = useMemo(() => !links.targets.size || sortedEntries === null
+    ? sortedEntries : sortedEntries.map((entry) => links.targets.get(entry.name) ?? entry), [sortedEntries, links.targets]);
+  const openEntry = async (entry, path = joinPath(cwd, entry.name)) => {
+    if (!ready || dirnameOf(path) !== cwd) return;
+    const resolved = entry.linkTargetPending ? await links.resolve(entry) : entry;
+    if (!resolved) return;
+    if (resolved.error) {
+      setError(resolved.error.message ?? String(resolved.error));
+      return;
+    }
+    if (resolved.isDirectory) {
+      if (scrollRef.current?.contains(document.activeElement)) scrollRef.current.focus({ preventScroll: true });
+      void navigate(path, { verified: true, link: (resolved.mode & 0o170000) === 0o120000 });
+    }
+    else void download(resolved);
   };
-
-  const visibleEntries = entries === null ? null : filterEntries(entries, filter);
-  const sortedEntries = visibleEntries === null ? null : [...visibleEntries].sort(compareEntries);
+  const restoredScroll = useRef(null);
+  useLayoutEffect(() => {
+    if (entries === null || !scrollRequest || scrollRequest.path !== cwd || restoredScroll.current === scrollRequest) return;
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRequest.top;
+    restoredScroll.current = scrollRequest;
+  }, [cwd, entries, scrollRequest]);
   const isFavorite = favorites.includes(cwd);
 
-  const chooseFiles = () => fileInputRef.current?.click();
-  const chooseFolder = () => dirInputRef.current?.click();
+  const chooseFiles = () => { if (ready) fileInputRef.current?.click(); };
+  const chooseFolder = () => { if (ready) dirInputRef.current?.click(); };
   const closeRowMenu = () => setRowMenu(null);
   const openRowMenu = (event, entry) => {
     rowMenuAnchor.current = event.currentTarget;
     setSelected(entry);
     // Capture the listing metadata before the menu or confirmation can outlive
     // this directory. A link to a directory has isDirectory=true for navigation.
-    setRowMenu({
+    const target = {
       entry,
       connectionId,
       path: joinPath(cwd, entry.name),
       entryKind: UNLINK_KINDS[entry.mode & 0o170000],
       signal: menuLifetime.current
+    };
+    setRowMenu(target);
+    if (entry.linkTargetPending) void links.resolve(entry).then((result) => {
+      if (!result || target.signal.aborted) return;
+      setRowMenu((current) => current === target
+        ? (result.error ? { ...target, linkError: result.error.message ?? String(result.error) } : { ...target, entry: result })
+        : current);
     });
   };
   const copyPath = async (path) => {
@@ -249,13 +265,13 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
   };
   const closeRename = () => setRenaming(false);
 
-  if (transferMode === "scp") {
+  if (scpReason !== null) {
     return (
       <ScpPane
         busy={busy}
         error={error}
         scpReason={scpReason}
-        retrySftp={retrySftp}
+        retrySftp={() => { if (!busy) void retrySftp(); }}
         onDismissError={() => setError(null)}
         uploadFile={scpUploadFile}
         uploadPath={scpUploadPath}
@@ -279,7 +295,7 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
         favoritesStorageKey={favoritesStorageKey}
         isFavorite={isFavorite}
         onGoUp={goUp}
-        onNavigate={load}
+        onNavigate={navigate}
         onUnpin={unpin}
         onPinCurrent={pinCurrent}
         canResumeDownloads={canResumeDownloads}
@@ -291,15 +307,23 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
         onChooseFiles={chooseFiles}
         onChooseFolder={chooseFolder}
         onCreateDirectory={() => setCreating(true)}
-        onRefresh={() => { if (cwd !== "") void load(cwd); }}
+        refreshing={pending}
+        updating={pending && entries !== null && connection?.connected !== false}
+        offline={connection?.connected === false}
+        onRefresh={refresh}
         searchOpen={searchOpen}
         onToggleSearch={() => setSearchOpen(!searchOpen)}
         filter={filter}
         onFilterChange={setFilter}
         fileInputRef={fileInputRef}
         dirInputRef={dirInputRef}
-        onUpload={upload}
+        onUpload={(files) => { if (ready) void upload(files); }}
       />
+
+      {connection?.connected === false && <ErrorNote>{t("SSH 连接已断开，正在等待重连。")}</ErrorNote>}
+      {warning !== null && (
+        <ErrorNote>{t("更新失败，正在显示上次读取的内容。")} {warning}{!ready && <> {t("目录内容已变更，刷新后可继续操作。")}</>}</ErrorNote>
+      )}
 
       {error !== null && (
         <ErrorNote action={<IconButton icon="close-outline" size="sm" label={t("关闭")} onClick={() => setError(null)} />}>
@@ -315,7 +339,7 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
           onSearch={runSearch}
           onCancel={cancelSearch}
           onClose={() => setSearchOpen(false)}
-          onOpenPath={load}
+          onOpenPath={navigate}
         />
       )}
 
@@ -334,6 +358,17 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
 
       <div
         className="sp-filelist sp-scroll sp-files__list"
+        ref={scrollRef}
+        tabIndex={-1}
+        aria-label={t("远程文件列表")}
+        role="region"
+        onClickCapture={(event) => {
+          if (event.detail === 0 && event.target.closest(".sp-files__primary")) {
+            const row = event.target.closest(".sp-files__row");
+            if (row?.dataset.dir === "true" || row?.classList.contains("sp-file--up")) event.currentTarget.focus({ preventScroll: true });
+          }
+        }}
+        onScroll={(event) => saveScroll(event.currentTarget.scrollTop)}
         onDragOver={(event) => {
           if (!ready) return;
           event.preventDefault();
@@ -350,24 +385,27 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
         {dragActive && ready && <div className="sp-files__drop">{t(`松开鼠标：上传到 ${cwd}`)}</div>}
         <FileList
           connectionId={connectionId}
+          offline={connection?.connected === false}
           cwd={cwd}
           entries={entries}
-          sortedEntries={sortedEntries}
+          sortedEntries={displayEntries}
+          scrollRef={scrollRef}
+          ready={ready}
           listError={listError}
           selected={selected}
           onGoUp={goUp}
           onOpenEntry={openEntry}
-          onDownload={download}
+          onDownload={(entry) => { if (ready) void download(entry); }}
           onSelect={setSelected}
-          onRowMenu={openRowMenu}
-          onRetryList={retryList}
+          onRowMenu={(event, entry) => { if (ready) openRowMenu(event, entry); }}
+          onRetryList={refresh}
           onChooseFiles={chooseFiles}
           onClearFilter={() => setFilter("")}
         />
       </div>
 
       <FileRowMenu
-        target={rowMenu?.connectionId === connectionId ? rowMenu : null}
+        target={ready && rowMenu?.connectionId === connectionId ? rowMenu : null}
         anchorRef={rowMenuAnchor}
         busy={busy}
         onCd={onCd}
@@ -407,6 +445,7 @@ export function SshPanelFiles({ api, connection, connectionId, active = true, on
           changes={changes}
           previewChanges={previewChanges}
           editorBusy={editorBusy}
+          disconnected={connection?.connected === false}
           saveError={saveError}
           closeEditor={closeEditor}
           onTogglePreview={togglePreview}

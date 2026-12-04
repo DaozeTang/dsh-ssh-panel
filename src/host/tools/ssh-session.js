@@ -388,7 +388,10 @@ export function registerSshSessionTools(ctx, service) {
       }
     },
     async execute(_args, exec) {
-      const result = await service.list({ sessionId: service.terminalOwner?.(exec?.agent) ?? undefined });
+      const result = await service.list(
+        { sessionId: service.terminalOwner?.(exec?.agent) ?? undefined },
+        { includeTransportGeneration: false }
+      );
       if (!result.ok) throw new Error(`ssh_list failed: ${result.error.message}`);
       const value = result.value;
       // The cache only. A listing that probed would turn "which servers are

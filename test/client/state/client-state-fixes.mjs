@@ -60,11 +60,12 @@ const read = (path) => readFile(new URL(`../../../${path}`, import.meta.url), "u
 {
   const files = await read("src/client/features/files/SshPanelFiles.jsx");
   const scpPane = await read("src/client/features/files/scp-pane.jsx");
-  assert.match(files, /const retrySftp = \(\) => \{/, "SshPanelFiles.jsx: the SCP notice offers a retry");
+  const list = await read("src/client/features/files/hooks/useFileList.js");
+  assert.match(files, /retrySftp=\{\(\) => \{ if \(!busy\) void retrySftp\(\); \}\}/, "SshPanelFiles.jsx: the SCP notice offers a retry");
   // The retry re-runs the opening sequence (which resolves the login home),
   // instead of reloading a fixed "/" — the home lookup is exactly what may have
   // failed while the transport was reconnecting.
-  assert.match(files, /setTransferMode\("sftp"\);\s*setScpReason\(""\);[\s\S]{0,200}?void start\(\);/, "SshPanelFiles.jsx: the retry leaves SCP mode and re-runs the opening sequence");
+  assert.match(list, /retrySftp: \(\) => start\(live\.current\?\.target\)/, "the retry re-runs the opening sequence for the original target");
   assert.match(scpPane, /onClick=\{retrySftp\}/, "scp-pane.jsx: the retry is wired to the notice");
 }
 

@@ -42,9 +42,8 @@ try {
   await call(sftp, "unlink", "/pipeline-upload.bin");
   const service = Object.create(SshPanelService.prototype);
   service.transferTasks = new TransferTasks();
-  const connection = { id: "local-ssh", dead: false, client, sessions: new Set(["terminal"]) };
+  const connection = { id: "local-ssh", dead: false, client, sftp, sessions: new Set(["terminal"]) };
   service.resolveConnection = () => ({ ok: true, connection });
-  service.requireSftp = async () => ({ ok: true, sftp });
   service.ctx = { logger: { warn() {} } };
   // The file pane opens here: over a real SFTP session the login home is the
   // server's realpath(".") — this sandbox reports its root as "/" — and the

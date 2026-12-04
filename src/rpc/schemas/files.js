@@ -36,6 +36,12 @@ export const sftpListResultSchema = resultSchema(
   z.object({ path: z.string(), entries: z.array(sftpEntrySchema) })
 );
 
+// Browser browsing can paint raw entries before resolving symlink targets.
+const sftpBrowseEntrySchema = sftpEntrySchema.extend({ linkTargetPending: z.literal(true).optional() });
+export const sftpBrowseListResultSchema = resultSchema(
+  z.object({ path: z.string(), entries: z.array(sftpBrowseEntrySchema) })
+);
+
 export const sftpStatRequestSchema = z.object({
   connectionId: z.string().optional(),
   path: z.string().min(1)

@@ -84,6 +84,7 @@ export const DESCRIPTORS = [
   def("disconnect", S.disconnectRequestSchema, "SshDisconnectRequest", S.disconnectResultSchema, "SshDisconnectResult"),
   def("sftpHome", S.sftpHomeRequestSchema, "SftpHomeRequest", S.sftpHomeResultSchema, "SftpHomeResult"),
   def("sftpList", S.sftpListRequestSchema, "SftpListRequest", S.sftpListResultSchema, "SftpListResult"),
+  def("sftpBrowseList", S.sftpListRequestSchema, "SftpListRequest", S.sftpBrowseListResultSchema, "SftpBrowseListResult"),
   def("sftpStat", S.sftpStatRequestSchema, "SftpStatRequest", S.sftpStatResultSchema, "SftpStatResult"),
   def("sftpReadFile", S.sftpReadRequestSchema, "SftpReadRequest", S.sftpReadResultSchema, "SftpReadResult"),
   def("sftpWriteFile", S.sftpWriteRequestSchema, "SftpWriteRequest", S.sftpWriteResultSchema, "SftpWriteResult"),

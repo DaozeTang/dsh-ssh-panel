@@ -391,6 +391,9 @@ export const withConnections = (Base) => class extends Base {
           record.dead = true;
           return { ok: false, error: fail("connect-cancelled", `connection "${record.id}" was closed`) };
         }
+        // An opaque cache key for the panel. Change it even when the reconnect
+        // preserves the connection ID and happens between two client polls.
+        record.transportGeneration = randomUUID();
         record.dead = false;
         record.reconnectAttempts = 0;
         record.reconnectStopped = false;
@@ -748,6 +751,7 @@ export const withConnections = (Base) => class extends Base {
     // next caller start a fresh attempt on the reconnected one instead of
     // inheriting this attempt's failure.
     record.sftpPending = null;
+    record.sftpHome = undefined;
     for (const sessionId of [...record.sessions]) {
       const session = this.sessions.get(sessionId);
       if (session) {
@@ -869,6 +873,9 @@ export const withConnections = (Base) => class extends Base {
     if (conn === void 0) return { ok: false, error: fail("no-connection", noConnectionGuidance(request.connectionId, this.savedResourceNameList(), this.agentAutoConnect)) };
     // Explicit disconnect: never auto-reconnect, and stop any in-flight one.
     conn.closing = true;
+    conn.sftp = null;
+    conn.sftpPending = null;
+    conn.sftpHome = undefined;
     if (conn.reconnectTimer !== null) {
       clearTimeout(conn.reconnectTimer);
       conn.reconnectTimer = null;

@@ -20,6 +20,7 @@ import { ConnectDialog } from "../features/connect/connect-dialog.jsx";
 import { BatchDialog } from "../features/batch/batch-dialog.jsx";
 import { SnippetsView } from "../features/snippets/snippets-view.jsx";
 import { PolicyMenu } from "../features/policy/policy-menu.jsx";
+import { createDirectoryCache, directoryScope } from "../features/files/directory-cache.js";
 import { SshPanelFiles } from "../features/files/SshPanelFiles.jsx";
 import { TunnelsPane } from "../features/tunnels/tunnels-pane.jsx";
 import { LogsPane } from "../features/logs/logs-pane.jsx";
@@ -94,6 +95,13 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
   const ui = useSshPanelUi();
   const subscribeList = useCallback((listener) => subscribeConnectionList(sessionId, listener), [sessionId]);
   const listing = useSyncExternalStore(subscribeList, () => connectionListSnapshot(sessionId));
+  const directoryCache = React.useMemo(() => createDirectoryCache(), [sessionId, viewId]);
+  useEffect(() => {
+    const ids = new Set(listing.connections.map(({ connectionId }) => connectionId));
+    const scopes = new Set(listing.connections.filter(({ connected }) => connected !== false)
+      .map(({ connectionId, transportGeneration }) => directoryScope(connectionId, transportGeneration)));
+    directoryCache.retainConnections(scopes, ids);
+  }, [directoryCache, listing.connections]);
   const errorMessage = ui.error ?? listing.error;
   // The panel owns its view state; initialView exists for the offline preview
   // harness and for tests, which need to render a specific surface.
@@ -563,6 +571,7 @@ export function SshPanel({ api, credentials, sessionId, viewId = DEFAULT_VIEW_ID
                   connection={active}
                   connectionId={active.connectionId}
                   active={view === "files"}
+                  directoryCache={directoryCache}
                   onCd={cdFromFiles}
                   initialPath={ui.projectTarget?.connectionId === active.connectionId ? ui.projectTarget.path : undefined}
                 />

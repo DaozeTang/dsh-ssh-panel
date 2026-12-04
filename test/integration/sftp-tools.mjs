@@ -3,6 +3,7 @@
 // fake SFTP subsystem (callback style, mirroring ssh2's sftp object).
 import assert from "node:assert/strict";
 import SshPanelService from "../../src/index.js";
+import { sftpListResultSchema } from "../../src/rpc/schemas/files.js";
 
 const DIR_MODE = 0o040755;
 const FILE_MODE = 0o100644;
@@ -81,6 +82,31 @@ function makeService(tree) {
   const missing = await service.sftpList({ path: "/nope" });
   assert.equal(missing.ok, false);
   assert.equal(missing.error.code, "sftp-list-failed");
+}
+
+// The UI may discard good cached data only on a definitive server reply.
+{
+  const service = makeService({});
+  const { sftp } = service.connections.get("c1");
+  for (const [status, message, code] of [
+    [2, "whatever language the server uses", "sftp-list-not-found"],
+    [3, "opaque", "sftp-list-permission-denied"],
+    [4, "No such file", "sftp-list-failed"],
+    [7, "Permission denied", "sftp-list-failed"],
+    ["ENOENT", "No such file", "sftp-list-failed"],
+    ["3", "Permission denied", "sftp-list-failed"]
+  ]) {
+    sftp.readdir = (_path, cb) => cb(Object.assign(new Error(message), { code: status }));
+    const result = await service.sftpList({ path: "/expected" });
+    assert.deepEqual(sftpListResultSchema.parse(result), {
+      ok: false, error: { code, message: `/expected: ${message}` }
+    });
+  }
+  service.config.sftpOperationTimeoutMs = 5;
+  sftp.readdir = () => {};
+  const timedOut = await service.sftpList({ path: "/expected" });
+  assert.equal(timedOut.error.code, "sftp-list-failed");
+  assert.match(timedOut.error.message, /timed out/);
 }
 
 // ── sftpMkdir ──

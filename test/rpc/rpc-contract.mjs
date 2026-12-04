@@ -195,6 +195,32 @@ const entry = { isDirectory: false, size: 4, mtime: 1750000000000, mode: 0o10064
 assert.equal(sftpListResultSchema.safeParse({ ok: true, value: { path: "/data", entries: [{ name: "one.txt", ...entry }] } }).success, true, "a listing entry carries name + attributes");
 assert.equal(sftpListResultSchema.safeParse({ ok: true, value: { path: "/data", entries: [entry] } }).success, false, "a listing entry still requires name");
 
+// The browse codec must carry the pending marker all the way to the panel
+// without widening the established eager-list wire contract.
+{
+  const browse = descriptorByMethod.get("sftpBrowseList");
+  const args = { connectionId: "c1", path: "/data" };
+  assert.deepEqual(browse.parameters[0].codec.create().parse(args), args);
+  const link = { ...entry, name: "one.link", mode: 0o120777, linkTargetPending: true };
+  const result = { ok: true, value: { path: args.path, entries: [link] } };
+  const codec = browse.result.create();
+  assert.deepEqual(codec.parse(result), result);
+  assert.equal(codec.safeParse({ ok: true, value: { path: args.path, entries: [{ ...link, linkTargetPending: false }] } }).success, false);
+  assert.equal(sftpListResultSchema.parse(result).value.entries[0].linkTargetPending, undefined);
+
+  const eager = sftpListResultSchema.parse(result);
+  for (const method of ["sftpBrowseList", "sftpList"]) {
+    const response = method === "sftpBrowseList" ? result : eager;
+    const api = new SshPanelApi(() => ({
+      [method](incoming) {
+        assert.deepEqual(incoming, args);
+        return { ok: true, value: response };
+      }
+    }));
+    assert.deepEqual(await api.sftpBrowseList(args.connectionId, args.path), response.value);
+  }
+}
+
 // ── the published manifest is generated, never hand edited ─────────────────
 // members: the 66 signatures used to be a second hand-maintained copy of the
 // descriptors. They are now derived from them (scripts/gen-typert.mjs), so a

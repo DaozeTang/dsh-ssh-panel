@@ -135,14 +135,17 @@ assert.doesNotMatch(render(connectProfile, { resource: "dev" }, { connectionId: 
 
 // ── ssh_list attaches only what is already cached ─────────────────────────
 {
-  const { tool: t } = serviceWith({
-    list: async () => ({ ok: true, value: { activeConnectionId: "c1", connections: [
-      { connectionId: "c1", name: "dev", host: "h", port: 22, username: "ops", connected: true, sessions: [], terminals: [] },
-      { connectionId: "c2", name: "other", host: "h2", port: 22, username: "ops", connected: true, sessions: [], terminals: [] }
-    ] } }),
+  const { service, tool: t } = serviceWith({
+    activeConnectionId: "c1",
+    connections: new Map([
+      ["c1", { name: "dev", host: "h", port: 22, username: "ops", transportGeneration: "generation-1", sessions: new Set() }],
+      ["c2", { name: "other", host: "h2", port: 22, username: "ops", transportGeneration: "generation-2", sessions: new Set() }]
+    ]),
     cachedIdentity: (connectionId) => (connectionId === "c1" ? IDENTITY : { probe: "unsupported" })
   });
+  assert.equal((await service.list()).value.connections[0].transportGeneration, "generation-1");
   const value = await t("ssh_list").execute({}, {});
+  assert.equal(Object.hasOwn(value.connections[0], "transportGeneration"), false, "panel cache key stays out of strict tool output");
   assert.deepEqual(value.connections[0].remote, { user: "ops", home: "/home/ops", os: IDENTITY.os });
   assert.equal(value.connections[1].remote, undefined, "a device that cannot answer carries no remote block");
 }

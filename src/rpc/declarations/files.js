@@ -10,6 +10,7 @@ const transferStatus = sftpTransferStatusSchema.options.map((value) => JSON.stri
 export const FILES_TYPES = [
   { name: "SftpListRequest", declaration: "export interface SftpListRequest { readonly connectionId?: string; readonly path?: string; }" },
   { name: "SftpListResult", declaration: "export type SftpListResult = SshResult<{ path: string; entries: SftpEntry[] }>;" },
+  { name: "SftpBrowseListResult", declaration: "export type SftpBrowseListResult = SshResult<{ path: string; entries: SftpBrowseEntry[] }>;" },
   { name: "SftpHomeRequest", declaration: "export interface SftpHomeRequest { readonly connectionId?: string; }" },
   { name: "SftpHomeResult", declaration: "export type SftpHomeResult = SshResult<{ path: string }>;" },
   { name: "SftpStatRequest", declaration: "export interface SftpStatRequest { readonly connectionId?: string; readonly path: string; }" },
@@ -36,5 +37,6 @@ export const FILES_TYPES = [
   { name: "SftpRenameRequest", declaration: "export interface SftpRenameRequest { readonly connectionId?: string; readonly from: string; readonly to: string; }" },
   { name: "SftpRenameResult", declaration: "export type SftpRenameResult = SshResult<{ from: string; to: string }>;" },
   { name: "SftpEntry", declaration: "export interface SftpEntry { readonly name: string; readonly isDirectory: boolean; readonly size: number; readonly mtime: number; readonly mode: number; }" },
+  { name: "SftpBrowseEntry", declaration: "export type SftpBrowseEntry = SftpEntry & { readonly linkTargetPending?: true; };" },
   { name: "SftpStat", declaration: "export interface SftpStat { readonly path: string; readonly isDirectory: boolean; readonly size: number; readonly mtime: number; readonly mode: number; }" },
 ];

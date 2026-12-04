@@ -13,7 +13,7 @@ import { t } from "../../../i18n/core.js";
 
 const { Fragment } = React;
 
-export function FileEditorPane({ editing, changes, previewChanges, editorBusy, saveError, closeEditor, onTogglePreview, onSave, onChangeText }) {
+export function FileEditorPane({ editing, changes, previewChanges, editorBusy, disconnected, saveError, closeEditor, onTogglePreview, onSave, onChangeText }) {
   return (
     <Dialog
       open
@@ -33,7 +33,7 @@ export function FileEditorPane({ editing, changes, previewChanges, editorBusy, s
             variant="primary"
             icon="save-outline"
             busy={editorBusy}
-            disabled={editing.text === editing.original}
+            disabled={disconnected || editing.text === editing.original}
             onClick={onSave}
           >
             {editorBusy ? t("保存中…") : t("保存")}
@@ -41,6 +41,7 @@ export function FileEditorPane({ editing, changes, previewChanges, editorBusy, s
         </Fragment>
       }
     >
+      {disconnected && <ErrorNote>{t("SSH 连接已断开，正在等待重连。")}</ErrorNote>}
       {saveError !== null && <ErrorNote>{saveError}</ErrorNote>}
       <div className="sp-files__editor">
         {previewChanges && changes !== null ? (

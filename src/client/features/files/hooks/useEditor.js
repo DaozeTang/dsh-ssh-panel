@@ -10,9 +10,10 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { MAX_EDITABLE_BYTES, changedLineRegions, decodeEditableText, encodeEditableText } from "../file-editor.js";
 import { confirmAction } from "../../../ui/kit.jsx";
 import { formatBytes } from "../../../core/format.js";
+import { dirnameOf } from "../path-utils.js";
 import { t } from "../../../../i18n/core.js";
 
-export function useEditor({ api, connectionId, cwdRef, load, setError }) {
+export function useEditor({ api, connectionId, generation, connected, invalidate, setError }) {
   const [editing, setEditing] = useState(null);
   const [previewChanges, setPreviewChanges] = useState(false);
   const [editorBusy, setEditorBusy] = useState(false);
@@ -20,16 +21,27 @@ export function useEditor({ api, connectionId, cwdRef, load, setError }) {
   const [saveError, setSaveError] = useState(null);
   const [opening, setOpening] = useState(false);
   const openSequence = useRef(0);
+  const editorLifetime = useRef(null);
+  const saveSequence = useRef(0);
 
   useLayoutEffect(() => {
+    const controller = new AbortController();
+    editorLifetime.current = controller.signal;
     setEditing(null);
-    setEditorBusy(false);
-    setOpening(false);
+    setSaveError(null);
+    return () => controller.abort();
   }, [connectionId]);
+
+  useLayoutEffect(() => {
+    ++openSequence.current;
+    ++saveSequence.current;
+    setOpening(false);
+    setEditorBusy(false);
+  }, [generation, connected]);
 
   /** Use the connection and path captured when this row menu opened. */
   const openEditor = async ({ entry, connectionId, path, signal }) => {
-    if (signal.aborted) return;
+    if (signal.aborted || connected === false) return;
     const seq = ++openSequence.current;
     const current = () => !signal.aborted && seq === openSequence.current;
     setOpening(true);
@@ -54,7 +66,7 @@ export function useEditor({ api, connectionId, cwdRef, load, setError }) {
       }
       setEditing({
         path,
-        signal,
+        signal: editorLifetime.current,
         text: decoded.text,
         original: decoded.text,
         originalBytes: file.data,
@@ -72,19 +84,20 @@ export function useEditor({ api, connectionId, cwdRef, load, setError }) {
   };
 
   const saveEditor = async () => {
-    if (!editing || editorBusy || editing.signal.aborted) return;
+    if (!editing || editorBusy || editing.signal.aborted || connected === false) return;
+    const seq = ++saveSequence.current;
+    const current = () => !editing.signal.aborted && saveSequence.current === seq;
     setEditorBusy(true);
     setSaveError(null);
     try {
       const replacement = encodeEditableText(editing.text);
       await api.sftpEditorSave(connectionId, editing.path, editing.originalBytes, replacement);
-      if (editing.signal.aborted) return;
-      setEditing(null);
-      load(cwdRef.current);
+      invalidate({ paths: [dirnameOf(editing.path)] });
+      if (current()) setEditing(null);
     } catch (err) {
-      if (!editing.signal.aborted) setSaveError(t(`保存失败：${err?.message ?? String(err)}`));
+      if (current()) setSaveError(t(`保存失败：${err?.message ?? String(err)}`));
     } finally {
-      if (!editing.signal.aborted) setEditorBusy(false);
+      if (current()) setEditorBusy(false);
     }
   };
 

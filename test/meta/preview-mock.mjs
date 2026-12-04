@@ -31,3 +31,13 @@ test("an unstubbed method degrades to the benign default instead of throwing", a
   assert.ok(Array.isArray(profiles.profiles) && profiles.profiles.length > 0, "a stubbed method returns the screen data");
   assert.deepEqual(await api.notARealMethod(), {}, "an unknown method resolves to {} so a screen under construction still renders");
 });
+
+test("the file preview can open its home and list a child with the browse RPC", async () => {
+  const api = createMockApi();
+  const home = await api.sftpHome("preview");
+  const listing = await api.sftpBrowseList("preview", home.path);
+  assert.equal(listing.path, home.path);
+  const child = listing.entries.find((entry) => entry.isDirectory);
+  assert.ok(child);
+  assert.ok(Array.isArray((await api.sftpBrowseList("preview", `${home.path}/${child.name}`)).entries));
+});

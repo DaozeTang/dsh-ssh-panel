@@ -41,6 +41,7 @@ export const MEMBERS = [
   { kind: "method", name: "disconnect", signature: "async disconnect(request: SshDisconnectRequest): Promise<SshDisconnectResult>" },
   { kind: "method", name: "sftpHome", signature: "async sftpHome(request: SftpHomeRequest): Promise<SftpHomeResult>" },
   { kind: "method", name: "sftpList", signature: "async sftpList(request: SftpListRequest): Promise<SftpListResult>" },
+  { kind: "method", name: "sftpBrowseList", signature: "async sftpBrowseList(request: SftpListRequest): Promise<SftpBrowseListResult>" },
   { kind: "method", name: "sftpStat", signature: "async sftpStat(request: SftpStatRequest): Promise<SftpStatResult>" },
   { kind: "method", name: "sftpReadFile", signature: "async sftpReadFile(request: SftpReadRequest): Promise<SftpReadResult>" },
   { kind: "method", name: "sftpWriteFile", signature: "async sftpWriteFile(request: SftpWriteRequest): Promise<SftpWriteResult>" },

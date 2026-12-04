@@ -7,7 +7,7 @@
 从[发布页](https://github.com/DaozeTang/dsh-ssh-panel/releases)下载 `.tgz`，在下载目录运行（文件名按实际版本替换）。离线安装需提前缓存运行时依赖。
 
 ```bash
-dsh plugin --profile web add ./dsh-ssh-panel-1.0.0.tgz
+dsh plugin --profile web add ./dsh-ssh-panel-1.1.0.tgz
 dsh web
 ```
 
@@ -25,7 +25,7 @@ dsh web
 
 ## 升级
 
-同包名升级时，`add` 新的 `.tgz`；使用 registry 时运行 `dsh plugin --profile web add dsh-ssh-panel@1.0.0`（换成已发布的版本）。链接安装则更新源码后运行 `npm install`。完整重启目标 Profile，原有资源与凭据继续可用。
+同包名升级时，`add` 新的 `.tgz`；使用 registry 时运行 `dsh plugin --profile web add dsh-ssh-panel@1.1.0`（换成已发布的版本）。链接安装则更新源码后运行 `npm install`。完整重启目标 Profile，原有资源与凭据继续可用。
 
 ### 旧版迁移
 

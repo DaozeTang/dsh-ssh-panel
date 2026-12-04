@@ -95,7 +95,7 @@ export const withAgentActions = (Base) => class extends Base {
    * computed against the caller's session, and `activeConnectionId` is that
    * session's binding — two chats no longer see one shared pointer.
    */
-  async list(request = {}) {
+  async list(request = {}, { includeTransportGeneration = true } = {}) {
     const ownerSessionId = normalizeOwner(request.sessionId);
     const connections = [];
     for (const [connectionId, c] of this.connections) {
@@ -123,6 +123,8 @@ export const withAgentActions = (Base) => class extends Base {
       // Strict Typert results must be JSON-safe: optional fields must be
       // absent, rather than present with an `undefined` value.
       if (c.name !== undefined) connection.name = c.name;
+      // This is a file-pane cache key, not part of the ssh_list agent output.
+      if (includeTransportGeneration && c.transportGeneration !== undefined) connection.transportGeneration = c.transportGeneration;
       // The browser reveals agent-opened terminals. `agentSession` is the
       // connection-level hint the background poll uses; `agentSessionMine`
       // is the per-conversation one the panel acts on.

@@ -45,6 +45,13 @@ function deleteError(path, operation, error) {
   return fail("sftp-delete-failed", `${summary} [${label}] ${path}: ${error.message}${permissionHint}`);
 }
 
+/** Only explicit server replies are authoritative; never infer from messages. */
+function sftpListError(path, error) {
+  const code = error?.code === 2 ? "sftp-list-not-found"
+    : error?.code === 3 ? "sftp-list-permission-denied" : "sftp-list-failed";
+  return fail(code, `${path}: ${error?.message ?? String(error)}`);
+}
+
 export const withFiles = (Base) => class extends Base {
   // ── SFTP (file management) ─────────────────────────────────────────────────
 
@@ -58,11 +65,13 @@ export const withFiles = (Base) => class extends Base {
    * them, eating into sshd's MaxSessions until the next transport loss. Whoever
    * arrives first opens the channel; everybody else shares it and its failure.
    */
-  async requireSftp(connection, retried = false) {
-    if (connection.sftp !== null) return { ok: true, sftp: connection.sftp };
+  async requireSftp(connection) {
+    if (connection.sftp != null && !connection.dead && !connection.closing) {
+      return { ok: true, sftp: connection.sftp };
+    }
     const pending = connection.sftpPending;
-    if (pending !== undefined && pending !== null) return pending;
-    const opening = this.openSftp(connection, retried);
+    if (pending != null) return pending;
+    const opening = Promise.resolve().then(() => this.openSftp(connection, opening));
     connection.sftpPending = opening;
     try {
       return await opening;
@@ -72,46 +81,50 @@ export const withFiles = (Base) => class extends Base {
   }
 
   /** Open the SFTP subsystem once (see requireSftp for the sharing contract). */
-  async openSftp(connection, retried) {
-    if (!(await this.ensureAlive(connection))) {
+  async openSftp(connection, opening, retried = false) {
+    // A loss clears this slot. The old opener must not race with or overwrite
+    // a replacement, even if the transport is already live again.
+    const ownsOpening = () => connection.sftpPending === opening;
+    const alive = await this.ensureAlive(connection);
+    if (!alive || connection.dead || connection.closing || !ownsOpening()) {
       return { ok: false, error: fail("connection-lost", `connection "${connection.id}" is down and could not be re-established`) };
     }
+    const client = connection.client;
+    const isCurrent = () => !connection.dead && !connection.closing && connection.client === client && ownsOpening();
     try {
       const sftp = await new Promise((resolve, reject) => {
-        connection.client.sftp((error, s) => {
-          if (error) reject(error);
-          else resolve(s);
+        client.sftp((error, wrapper) => {
+          if (error) { reject(error); return; }
+          // ssh2 removes its startup listeners before handing us the wrapper.
+          // Take over in this callback: it may close before the await resumes.
+          const drop = () => {
+            if (connection.sftp !== wrapper) return;
+            connection.sftp = null;
+            connection.sftpHome = undefined;
+          };
+          wrapper.once?.("close", drop);
+          wrapper.once?.("end", drop);
+          wrapper.on?.("error", drop);
+          if (isCurrent()) connection.sftp = wrapper;
+          else { try { wrapper.end?.(); } catch {} }
+          resolve(wrapper);
         });
       });
-      // A subsystem dies independently of the transport: the remote
-      // sftp-server exits, sshd evicts the channel, an idle timeout fires.
-      // Keeping a dead wrapper in `connection.sftp` made every later SFTP call
-      // wait for a reply that can never arrive — the panel just hung with no
-      // error, forever, because nothing ever invalidated the cache. Drop it the
-      // moment the subsystem ends, and keep an 'error' listener on it so a late
-      // error is consumed here instead of becoming an uncaught event.
-      const drop = () => {
-        if (connection.sftp === sftp) connection.sftp = null;
-        // The home came from this subsystem's cwd; a new one may answer
-        // differently (a different server behind the same name, a remounted
-        // home), so the cached answer dies with it.
-        connection.sftpHome = undefined;
-      };
-      sftp.once?.("close", drop);
-      sftp.once?.("end", drop);
-      sftp.once?.("error", drop);
-      // The transport can die while the channel is opening. Caching that
-      // wrapper would recreate the same permanent hang the drop handlers
-      // above exist to prevent, only with nothing left to ever emit 'close'.
-      if (connection.dead === true || connection.closing === true) {
-        try { sftp.end?.(); } catch {}
+      if (!isCurrent()) {
         return { ok: false, error: fail("connection-lost", `connection "${connection.id}" went down while opening its SFTP subsystem`) };
       }
-      connection.sftp = sftp;
+      if (connection.sftp !== sftp) {
+        return { ok: false, error: fail("sftp-failed", "SFTP subsystem closed before it could be used") };
+      }
       return { ok: true, sftp };
     } catch (error) {
       if (!retried && connection.dead && (await this.ensureAlive(connection))) {
-        return this.openSftp(connection, true);
+        // In the real loss path the old slot was cleared. Share any new
+        // opener instead of opening a second channel on the same client.
+        return ownsOpening() ? this.openSftp(connection, opening, true) : this.requireSftp(connection);
+      }
+      if (!isCurrent()) {
+        return { ok: false, error: fail("connection-lost", `connection "${connection.id}" went down while opening its SFTP subsystem`) };
       }
       return { ok: false, error: fail("sftp-failed", `could not open SFTP subsystem: ${error.message}`) };
     }
@@ -134,104 +147,113 @@ export const withFiles = (Base) => class extends Base {
     return this.sftpDeadline(this.sftpCall(sftp, (cb) => sftp.sftp.realpath(".", cb)));
   }
 
-  /**
-   * The login home, cached on the connection record for the agent tools.
-   *
-   * The file pane has always opened at realpath("."); the agent tools needed
-   * the same answer for tilde expansion and for the default listing directory,
-   * and asking per call would put two extra SFTP round trips on every file
-   * operation. A failure is NOT cached (a dead subsystem must be retried once
-   * it reopens); the cache is dropped with the subsystem itself.
-   *
-   * @param {object} connection - live connection record.
-   * @returns {Promise<string|null>} absolute home path, or null when unknown.
-   */
-  async remoteHomeFor(connection) {
-    if (connection.sftpHome !== undefined) return connection.sftpHome;
-    const sftp = await this.requireSftp(connection);
-    if (!sftp.ok) return null;
-    try {
-      const home = await this.sftpHomePath(sftp.sftp);
-      if (typeof home !== "string" || !home.startsWith("/")) return null;
-      connection.sftpHome = home === "/" ? home : home.replace(/\/+$/, "");
-      return connection.sftpHome;
-    } catch {
-      return null;
+  /** Resolve the POSIX home once for both the file pane and agent paths. */
+  async resolveSftpHome(connection) {
+    const prepared = await this.requireSftp(connection);
+    if (!prepared.ok) return prepared;
+    const { sftp } = prepared;
+    const client = connection.client;
+    const isCurrent = () => !connection.dead && !connection.closing
+      && connection.client === client && connection.sftp === sftp;
+    const unavailable = () => ({ ok: false, error: fail("connection-lost", `connection "${connection.id}" lost its SFTP subsystem while resolving the login home`) });
+    if (!isCurrent()) return unavailable();
+
+    const cached = connection.sftpHome;
+    if (cached?.sftp === sftp && cached.client === client) {
+      if (cached.path !== undefined) return { ok: true, value: { path: cached.path } };
+      return cached.pending;
     }
+
+    const home = { sftp, client };
+    const lookup = async () => {
+      try {
+        if (!isCurrent()) return unavailable();
+        const path = await this.sftpHomePath(prepared);
+        if (!isCurrent()) return unavailable();
+        // The pane can only navigate absolute POSIX paths. A refusal
+        // leaves it free to fall back to "/" rather than guess a home.
+        if (typeof path !== "string" || !path.startsWith("/") || path.includes("\0")) {
+          throw new Error(typeof path === "string" && path !== ""
+            ? `home directory is not an absolute POSIX path: ${path}`
+            : "the server did not report a home directory");
+        }
+        home.path = path.replace(/\/+$/, "") || "/";
+        return { ok: true, value: { path: home.path } };
+      } catch (error) {
+        if (!isCurrent()) return unavailable();
+        return { ok: false, error: fail("sftp-home-failed", `could not resolve the login home directory: ${error.message}`) };
+      } finally {
+        // The wrapper may have been replaced while REALPATH was pending.
+        // Never clear the replacement’s entry, and retry failures next time.
+        home.pending = undefined;
+        if (home.path === undefined && connection.sftpHome === home) connection.sftpHome = undefined;
+      }
+    };
+    home.pending = Promise.resolve().then(lookup);
+    connection.sftpHome = home;
+    return home.pending;
   }
 
-  /**
-   * Resolve the directory the file pane opens at.
-   *
-   * "/" is a directory the operator can read but almost never wants, and every
-   * session had to start there and click down. Only an absolute POSIX path is
-   * accepted: the pane's breadcrumb, "up" and join math are POSIX, so a
-   * relative or drive-absolute answer (Windows OpenSSH) would render a tree
-   * rooted at a path that does not exist. Refusing lets the client fall back to
-   * "/" — exactly the old behaviour — instead of opening somewhere broken.
-   */
+  /** The agent’s tilde expansion preserves its existing string/null contract. */
+  async remoteHomeFor(connection) {
+    const result = await this.resolveSftpHome(connection);
+    return result.ok ? result.value.path : null;
+  }
+
+  /** Resolve the directory the file pane opens at. */
   async sftpHome(request) {
     const selected = this.resolveConnection(request.connectionId);
     if (!selected.ok) return selected;
-    const sftp = await this.requireSftp(selected.connection);
-    if (!sftp.ok) return sftp;
-    try {
-      const home = await this.sftpHomePath(sftp);
-      if (typeof home !== "string" || !home.startsWith("/")) {
-        throw new Error(typeof home === "string" && home !== ""
-          ? `home directory is not an absolute POSIX path: ${home}`
-          : "the server did not report a home directory");
-      }
-      // A trailing slash would make the pane's crumb comparison and the client's
-      // home label disagree ("/home/ops/" is the same directory as "/home/ops").
-      const normalized = home === "/" ? home : home.replace(/\/+$/, "");
-      return { ok: true, value: { path: normalized } };
-    } catch (error) {
-      return { ok: false, error: fail("sftp-home-failed", `could not resolve the login home directory: ${error.message}`) };
-    }
+    return this.resolveSftpHome(selected.connection);
   }
 
-  /** List one remote directory: entries with type, size, mtime, and mode. */
+  /** Complete listing for tools, remote search and transfers, including link target type. */
   async sftpList(request) {
+    return this.listSftpDirectory(request, true);
+  }
+
+  /** Browser-only listing: make the full directory usable without waiting for link targets. */
+  async sftpBrowseList(request) {
+    return this.listSftpDirectory(request, false);
+  }
+
+  async listSftpDirectory(request, followLinks) {
     const selected = this.resolveConnection(request.connectionId);
     if (!selected.ok) return selected;
     const sftp = await this.requireSftp(selected.connection);
     if (!sftp.ok) return sftp;
     const remotePath = request.path || ".";
+    let entries;
     try {
-      const entries = await this.sftpDeadline(new Promise((resolve, reject) => {
-        sftp.sftp.readdir(remotePath, (error, list) => {
-          if (error) reject(error);
-          else resolve(list);
-        });
+      entries = await this.sftpDeadline(this.sftpCall(sftp, (cb) => sftp.sftp.readdir(remotePath, cb)));
+    } catch (error) {
+      return { ok: false, error: sftpListError(remotePath, error) };
+    }
+    try {
+      const items = entries.map((entry) => ({
+        name: entry.filename,
+        isDirectory: (entry.attrs.mode & 0o170000) === 0o040000,
+        size: entry.attrs.size,
+        mtime: entry.attrs.mtime * 1000,
+        mode: entry.attrs.mode
       }));
-      const items = await Promise.all(entries.map(async (entry) => {
-        const kind = entry.attrs.mode & 0o170000;
-        let isDirectory = kind === 0o040000;
-        // readdir reports the link itself, so a directory symlink such as
-        // /var/lock appears as a file. Follow it once to give the UI the
-        // target's real type; otherwise it tries to download a directory and
-        // SFTP servers commonly respond with the opaque "Failure".
-        if (kind === 0o120000) {
-          const entryPath = remotePath === "/" ? `/${entry.filename}` : `${remotePath.replace(/\/+$/, "")}/${entry.filename}`;
-          try {
-            const attrs = await this.sftpDeadline(new Promise((resolve, reject) => {
-              sftp.sftp.stat(entryPath, (error, value) => (error ? reject(error) : resolve(value)));
-            }));
-            isDirectory = (attrs.mode & 0o170000) === 0o040000;
-          } catch {
-            // A broken or inaccessible link remains downloadable as a file;
-            // its later operation can then report the server's exact error.
-          }
+      if (followLinks) {
+        const pending = [];
+        for (const item of items) {
+          if ((item.mode & 0o170000) !== 0o120000) continue;
+          const entryPath = remotePath === "/" ? `/${item.name}` : `${remotePath.replace(/\/+$/, "")}/${item.name}`;
+          // Follow links for existing callers. Only the target type replaces
+          // listing metadata; a broken/inaccessible link keeps its raw type.
+          pending.push(this.sftpDeadline(this.sftpCall(sftp, (cb) => sftp.sftp.stat(entryPath, cb))).then((attrs) => {
+            item.isDirectory = (attrs.mode & 0o170000) === 0o040000;
+          }).catch(() => {}));
         }
-        return {
-          name: entry.filename,
-          isDirectory,
-          size: entry.attrs.size,
-          mtime: entry.attrs.mtime * 1000,
-          mode: entry.attrs.mode
-        };
-      }));
+        await Promise.all(pending);
+      } else {
+        for (const item of items) {
+          if ((item.mode & 0o170000) === 0o120000) item.linkTargetPending = true;
+        }
+      }
       return { ok: true, value: { path: remotePath, entries: items } };
     } catch (error) {
       return { ok: false, error: fail("sftp-list-failed", `${remotePath}: ${error.message}`) };

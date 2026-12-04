@@ -85,6 +85,7 @@ export {
   scpReadResultSchema,
   scpWriteRequestSchema,
   scpWriteResultSchema,
+  sftpBrowseListResultSchema,
   sftpDeleteRequestSchema,
   sftpDeleteResultSchema,
   sftpEditorSaveRequestSchema,
